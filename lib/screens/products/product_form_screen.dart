@@ -1,0 +1,706 @@
+import 'dart:async';
+
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../models/app_profile.dart';
+import '../../models/organization.dart';
+import '../../models/product.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/products_provider.dart';
+import '../../services/organization_service.dart';
+import '../../services/product_service.dart';
+import 'barcode_scanner_screen.dart';
+
+class ProductFormScreen extends StatefulWidget {
+  const ProductFormScreen({super.key});
+
+  @override
+  State<ProductFormScreen> createState() => _ProductFormScreenState();
+}
+
+class _ProductFormScreenState extends State<ProductFormScreen> {
+  static const _skuTakenMessage =
+      'El código SKU ya pertenece a otro artículo.';
+
+  final _formKey = GlobalKey<FormState>();
+  final _skuController = TextEditingController();
+  final _nameController = TextEditingController();
+  final _barcodeController = TextEditingController();
+
+  Timer? _debounce; // validación de SKU duplicado
+  Timer? _genDebounce; // generación automática de SKU
+  int _skuCheckId = 0;
+  int _genId = 0;
+
+  bool _checkingSku = false;
+  bool _generatingSku = false;
+  bool _skuTaken = false;
+  bool _saving = false;
+
+  bool _skuManuallyEdited = false;
+
+  late final bool _isSysadmin;
+  String? _organizationId;
+  String? _categoryId;
+  String? _unitCode;
+  List<Organization> _organizations = [];
+
+  final Map<String, String?> _customValues = {};
+
+  @override
+  void initState() {
+    super.initState();
+
+    final profile = context.read<AuthProvider>().profile;
+    _isSysadmin = profile?.role == AppRole.sysadmin;
+    _organizationId = profile?.organizationId;
+
+    final units = context.read<ProductsProvider>().units;
+    if (units.isNotEmpty) {
+      _unitCode = units.first.code;
+    }
+
+    if (_isSysadmin) {
+      _loadOrganizations();
+    }
+  }
+
+  @override
+  void dispose() {
+    _debounce?.cancel();
+    _genDebounce?.cancel();
+    _skuController.dispose();
+    _nameController.dispose();
+    _barcodeController.dispose();
+    super.dispose();
+  }
+
+  // ORGANIZACIONES (solo sysadmin)
+
+  Future<void> _loadOrganizations() async {
+    try {
+      final all = await context.read<OrganizationService>().listOrganizations();
+
+      if (!mounted) return;
+
+      final active = all
+          .where((o) => o.status == OrganizationStatus.active)
+          .toList();
+
+      setState(() {
+        _organizations = active;
+        if (active.isNotEmpty) {
+          _organizationId = active.first.id;
+        }
+      });
+    } catch (e) {
+      _showMessage('No se pudieron cargar las organizaciones: $e');
+    }
+  }
+
+  // GENERACIÓN AUTOMÁTICA DE SKU  (CAT-NOM-UND-###)
+
+  Future<String?> _buildSku() async {
+    final organizationId = _organizationId;
+    final name = _nameController.text.trim();
+    final categoryId = _categoryId;
+    final unitCode = _unitCode;
+
+    if (organizationId == null ||
+        name.isEmpty ||
+        categoryId == null ||
+        unitCode == null) {
+      return null;
+    }
+
+    ProductCategory? category;
+    for (final c in context.read<ProductsProvider>().categories) {
+      if (c.id == categoryId) category = c;
+    }
+
+    if (category == null) return null;
+
+    final service = context.read<ProductService>();
+
+    final extraValues = <String>[];
+
+    for (final field
+    in context.read<ProductsProvider>().activeFieldsFor(organizationId)) {
+      if (!field.includeInSku) continue;
+
+      final value = _customValues[field.key];
+
+      if (value != null && value.isNotEmpty) {
+        extraValues.add(value);
+      }
+    }
+
+    return service.generateSku(
+      organizationId: organizationId,
+      categoryName: category.name,
+      productName: name,
+      unitCode: unitCode,
+      extraValues: extraValues,
+    );
+  }
+
+  void _scheduleGenerate({bool immediate = false}) {
+    if (_skuManuallyEdited) return;
+
+    _genDebounce?.cancel();
+
+    if (immediate) {
+      _generateSku();
+    } else {
+      _genDebounce = Timer(
+        const Duration(milliseconds: 500),
+        _generateSku,
+      );
+    }
+  }
+
+  Future<void> _generateSku() async {
+    final id = ++_genId;
+
+    setState(() => _generatingSku = true);
+
+    try {
+      final sku = await _buildSku();
+
+      if (!mounted || id != _genId) return;
+
+      if (sku == null) {
+        setState(() => _generatingSku = false);
+        return;
+      }
+
+      _debounce?.cancel();
+      _skuCheckId++;
+
+      setState(() {
+        _skuController.text = sku;
+        _skuTaken = false;
+        _checkingSku = false;
+        _generatingSku = false;
+      });
+    } catch (_) {
+      if (!mounted || id != _genId) return;
+      setState(() => _generatingSku = false);
+    }
+  }
+
+  void _regenerateSku() {
+    if (_nameController.text.trim().isEmpty ||
+        _categoryId == null ||
+        _unitCode == null) {
+      _showMessage(
+        'Completa nombre, categoría y unidad para generar el SKU.',
+      );
+      return;
+    }
+
+    setState(() => _skuManuallyEdited = false);
+    _generateSku();
+  }
+
+  // VALIDACIÓN DE SKU DUPLICADO (debounce)
+
+  void _onSkuChanged(String value) {
+    _debounce?.cancel();
+    _genDebounce?.cancel();
+    _genId++;
+    _skuCheckId++;
+
+    final isEmpty = value.trim().isEmpty;
+
+    setState(() {
+      _skuManuallyEdited = !isEmpty;
+      _skuTaken = false;
+      _generatingSku = false;
+      _checkingSku = !isEmpty;
+    });
+
+    if (isEmpty) {
+      // Si borra el campo, se reanuda la generación automática.
+      _scheduleGenerate(immediate: true);
+      return;
+    }
+
+    _debounce = Timer(
+      const Duration(milliseconds: 400),
+      _checkSku,
+    );
+  }
+
+  Future<void> _checkSku() async {
+    final organizationId = _organizationId;
+    final sku = _skuController.text.trim();
+
+    if (organizationId == null || sku.isEmpty) {
+      if (mounted) setState(() => _checkingSku = false);
+      return;
+    }
+
+    final checkId = ++_skuCheckId;
+
+    try {
+      final exists = await context.read<ProductService>().skuExists(
+        organizationId: organizationId,
+        sku: sku,
+      );
+
+      if (!mounted || checkId != _skuCheckId) return;
+
+      setState(() {
+        _skuTaken = exists;
+        _checkingSku = false;
+      });
+    } catch (_) {
+      if (!mounted || checkId != _skuCheckId) return;
+      setState(() => _checkingSku = false);
+    }
+  }
+
+  // ESCANEO
+
+  Future<void> _scanBarcode() async {
+    final code = await Navigator.push<String>(
+      context,
+      MaterialPageRoute(builder: (_) => const BarcodeScannerScreen()),
+    );
+
+    if (code != null && mounted) {
+      setState(() => _barcodeController.text = code);
+    }
+  }
+
+  // GUARDAR
+
+  Future<void> _save() async {
+    if (!_formKey.currentState!.validate()) return;
+    if (_skuTaken || _checkingSku || _generatingSku) return;
+
+    final organizationId = _organizationId;
+
+    if (organizationId == null) {
+      _showMessage('Selecciona una organización.');
+      return;
+    }
+
+    setState(() => _saving = true);
+
+    final autoSku = !_skuManuallyEdited;
+    var retries = 0;
+
+    while (true) {
+      try {
+        await context.read<ProductsProvider>().createProduct(
+          organizationId: organizationId,
+          sku: _skuController.text,
+          name: _nameController.text,
+          categoryId: _categoryId!,
+          unitCode: _unitCode!,
+          customFields: _collectCustomFields(organizationId),
+          barcode: _barcodeController.text,
+        );
+
+        if (!mounted) return;
+
+        Navigator.pop(context, true);
+        return;
+      } catch (e) {
+        if (!mounted) return;
+
+        if (ProductService.isUniqueViolation(e)) {
+          if (ProductService.errorMentions(e, 'barcode')) {
+            setState(() => _saving = false);
+            _showMessage(
+              'Ese código de barras ya está registrado en otro producto.',
+            );
+            return;
+          }
+
+          // Otro usuario tomó el mismo correlativo justo antes:
+          // si el SKU es automático, se recalcula y se reintenta.
+          if (autoSku && retries < 3) {
+            retries++;
+
+            try {
+              final next = await _buildSku();
+
+              if (!mounted) return;
+
+              if (next != null) {
+                setState(() => _skuController.text = next);
+                continue;
+              }
+            } catch (_) {
+              // cae al mensaje de SKU duplicado
+            }
+          }
+
+          if (!mounted) return;
+
+          setState(() {
+            _saving = false;
+            _skuTaken = true;
+          });
+          return;
+        }
+
+        setState(() => _saving = false);
+        _showMessage('No se pudo guardar el producto: $e');
+        return;
+      }
+    }
+  }
+
+  Map<String, String> _collectCustomFields(String organizationId) {
+    final result = <String, String>{};
+
+    for (final field
+    in context.read<ProductsProvider>().activeFieldsFor(organizationId)) {
+      final value = _customValues[field.key];
+
+      if (value != null && value.isNotEmpty) {
+        result[field.key] = value;
+      }
+    }
+
+    return result;
+  }
+
+  List<Widget> _buildCustomFields(ProductsProvider provider) {
+    final widgets = <Widget>[];
+
+    for (final field in provider.activeFieldsFor(_organizationId)) {
+      final options = field.options.where((o) => o.isActive).toList();
+
+      String? helper;
+      if (options.isEmpty) {
+        helper = 'Sin opciones. Agrégalas en Campos personalizados.';
+      } else if (field.includeInSku) {
+        helper = 'Forma parte del SKU';
+      }
+
+      widgets.add(
+        DropdownButtonFormField<String?>(
+          key: ValueKey('field-${field.id}'),
+          initialValue: _customValues[field.key],
+          isExpanded: true,
+          decoration: InputDecoration(
+            labelText: field.isRequired ? '${field.label} *' : field.label,
+            prefixIcon: const Icon(Icons.label_outline),
+            helperText: helper,
+          ),
+          items: [
+            if (!field.isRequired)
+              const DropdownMenuItem<String?>(
+                value: null,
+                child: Text('Ninguno'),
+              ),
+            ...options.map(
+                  (o) => DropdownMenuItem<String?>(
+                value: o.value,
+                child: Text(o.value, overflow: TextOverflow.ellipsis),
+              ),
+            ),
+          ],
+          onChanged: _saving
+              ? null
+              : (value) {
+            setState(() => _customValues[field.key] = value);
+            _scheduleGenerate(immediate: true);
+          },
+          validator: (value) {
+            if (field.isRequired &&
+                options.isNotEmpty &&
+                (value == null || value.isEmpty)) {
+              return 'Selecciona ${field.label.toLowerCase()}';
+            }
+            return null;
+          },
+        ),
+      );
+
+      widgets.add(const SizedBox(height: 16));
+    }
+
+    return widgets;
+  }
+
+  void _showMessage(String message) {
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(content: Text(message)),
+    );
+  }
+
+  // UI
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<ProductsProvider>();
+
+    final categories = provider.categories
+        .where(
+          (c) => c.isGlobal || c.organizationId == _organizationId,
+    )
+        .toList();
+
+    final canSave =
+        !_saving && !_skuTaken && !_checkingSku && !_generatingSku;
+
+    return Scaffold(
+      backgroundColor: Colors.grey.shade100,
+      appBar: AppBar(
+        title: const Text(
+          'Nuevo producto',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: AppTheme.navy,
+        foregroundColor: Colors.white,
+      ),
+      body: SafeArea(
+        child: SingleChildScrollView(
+          padding: const EdgeInsets.all(20),
+          child: Form(
+            key: _formKey,
+            child: Column(
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                if (_isSysadmin) ...[
+                  DropdownButtonFormField<String>(
+                    initialValue: _organizationId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Organización',
+                      prefixIcon: Icon(Icons.business_outlined),
+                    ),
+                    items: _organizations
+                        .map(
+                          (o) => DropdownMenuItem<String>(
+                        value: o.id,
+                        child: Text(
+                          o.name,
+                          overflow: TextOverflow.ellipsis,
+                        ),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                      if (value == null) return;
+
+                      setState(() {
+                        _organizationId = value;
+                        _categoryId = null;
+                        _customValues.clear();
+                        _skuTaken = false;
+                        _genId++;
+
+                        // La categoría se resetea, así que el SKU
+                        // automático anterior ya no es válido.
+                        if (!_skuManuallyEdited) {
+                          _skuController.clear();
+                        }
+                      });
+
+                      if (_skuManuallyEdited &&
+                          _skuController.text.trim().isNotEmpty) {
+                        setState(() => _checkingSku = true);
+                        _checkSku();
+                      }
+                    },
+                    validator: (v) =>
+                    v == null ? 'Selecciona una organización' : null,
+                  ),
+                  const SizedBox(height: 16),
+                ],
+
+                // NOMBRE
+                TextFormField(
+                  controller: _nameController,
+                  enabled: !_saving,
+                  textCapitalization: TextCapitalization.sentences,
+                  textInputAction: TextInputAction.next,
+                  onChanged: (_) => _scheduleGenerate(),
+                  decoration: const InputDecoration(
+                    labelText: 'Nombre',
+                    prefixIcon: Icon(Icons.inventory_2_outlined),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Ingresa el nombre del producto';
+                    }
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                // CATEGORÍA
+                DropdownButtonFormField<String>(
+                  key: ValueKey('category-$_organizationId'),
+                  initialValue: _categoryId,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Categoría',
+                    prefixIcon: Icon(Icons.category_outlined),
+                  ),
+                  items: categories
+                      .map(
+                        (c) => DropdownMenuItem<String>(
+                      value: c.id,
+                      child: Text(
+                        c.name,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  )
+                      .toList(),
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                    setState(() => _categoryId = value);
+                    _scheduleGenerate(immediate: true);
+                  },
+                  validator: (v) =>
+                  v == null ? 'Selecciona una categoría' : null,
+                ),
+
+                const SizedBox(height: 16),
+
+                // UNIDAD
+                DropdownButtonFormField<String>(
+                  initialValue: _unitCode,
+                  isExpanded: true,
+                  decoration: const InputDecoration(
+                    labelText: 'Unidad principal',
+                    prefixIcon: Icon(Icons.straighten),
+                  ),
+                  items: provider.units
+                      .map(
+                        (ProductUnit u) => DropdownMenuItem<String>(
+                      value: u.code,
+                      child: Text(u.name),
+                    ),
+                  )
+                      .toList(),
+                  onChanged: _saving
+                      ? null
+                      : (value) {
+                    setState(() => _unitCode = value);
+                    _scheduleGenerate(immediate: true);
+                  },
+                  validator: (v) =>
+                  v == null ? 'Selecciona una unidad' : null,
+                ),
+
+                const SizedBox(height: 16),
+
+                // CAMPOS PERSONALIZADOS
+                ..._buildCustomFields(provider),
+
+                // SKU (autogenerado, editable)
+                TextFormField(
+                  controller: _skuController,
+                  enabled: !_saving,
+                  textCapitalization: TextCapitalization.characters,
+                  textInputAction: TextInputAction.next,
+                  onChanged: _onSkuChanged,
+                  decoration: InputDecoration(
+                    labelText: 'SKU',
+                    prefixIcon: const Icon(Icons.tag),
+                    helperText:
+                    'Se genera automáticamente. Puedes editarlo.',
+                    errorText: _skuTaken ? _skuTakenMessage : null,
+                    errorStyle: const TextStyle(
+                      color: AppTheme.red,
+                      fontWeight: FontWeight.w600,
+                    ),
+                    suffixIcon: (_checkingSku || _generatingSku)
+                        ? const Padding(
+                      padding: EdgeInsets.all(14),
+                      child: SizedBox(
+                        width: 18,
+                        height: 18,
+                        child: CircularProgressIndicator(strokeWidth: 2),
+                      ),
+                    )
+                        : IconButton(
+                      tooltip: 'Regenerar SKU',
+                      icon: const Icon(Icons.autorenew),
+                      onPressed: _saving ? null : _regenerateSku,
+                    ),
+                  ),
+                  validator: (value) {
+                    if (value == null || value.trim().isEmpty) {
+                      return 'Ingresa el SKU o completa nombre, '
+                          'categoría y unidad';
+                    }
+                    return null;
+                  },
+                ),
+
+                const SizedBox(height: 16),
+
+                // CÓDIGO DE BARRAS
+                TextFormField(
+                  controller: _barcodeController,
+                  enabled: !_saving,
+                  keyboardType: TextInputType.number,
+                  decoration: InputDecoration(
+                    labelText: 'Código de barras (opcional)',
+                    prefixIcon: const Icon(Icons.qr_code_2),
+                    suffixIcon: IconButton(
+                      tooltip: 'Escanear',
+                      icon: const Icon(Icons.qr_code_scanner),
+                      onPressed: _saving ? null : _scanBarcode,
+                    ),
+                  ),
+                ),
+
+                const SizedBox(height: 28),
+
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton(
+                    onPressed: canSave ? _save : null,
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.green,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: _saving
+                        ? const SizedBox(
+                      width: 22,
+                      height: 22,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                        : const Text(
+                      'Guardar producto',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            ),
+          ),
+        ),
+      ),
+    );
+  }
+}
