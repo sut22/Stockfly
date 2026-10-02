@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import 'core/config/supabase_config.dart';
 import 'core/theme/app_theme.dart';
 import 'providers/auth_provider.dart';
+import 'providers/products_provider.dart';
 import 'providers/users_provider.dart';
 import 'screens/auth/login_screen.dart';
 import 'screens/home/home_screen.dart';
@@ -13,6 +14,7 @@ import 'services/auth_service.dart';
 import 'services/profile_service.dart';
 import 'services/organization_service.dart';
 import 'services/inventory_movement_service.dart';
+import 'services/product_service.dart';
 
 Future<void> main() async {
   WidgetsFlutterBinding.ensureInitialized();
@@ -63,9 +65,17 @@ class StockFlowApp extends StatelessWidget {
             Supabase.instance.client,
           ),
         ),
+        Provider<ProductService>(
+          create: (_) => ProductService(supabase),
+        ),
         ChangeNotifierProvider<UsersProvider>(
           create: (context) => UsersProvider(
             context.read<ProfileService>(),
+          ),
+        ),
+        ChangeNotifierProvider<ProductsProvider>(
+          create: (context) => ProductsProvider(
+            context.read<ProductService>(),
           ),
         ),
         ChangeNotifierProxyProvider2<

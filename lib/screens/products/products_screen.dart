@@ -1,0 +1,275 @@
+import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../../core/theme/app_theme.dart';
+import '../../models/app_profile.dart';
+import '../../models/product.dart';
+import '../../providers/auth_provider.dart';
+import '../../providers/products_provider.dart';
+import 'categories_screen.dart';
+import 'custom_fields_screen.dart';
+import 'product_form_screen.dart';
+
+class ProductsScreen extends StatefulWidget {
+  const ProductsScreen({super.key});
+
+  @override
+  State<ProductsScreen> createState() => _ProductsScreenState();
+}
+
+class _ProductsScreenState extends State<ProductsScreen> {
+  final _searchController = TextEditingController();
+  String _query = '';
+
+  @override
+  void initState() {
+    super.initState();
+
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (!mounted) return;
+      context.read<ProductsProvider>().loadAll();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _openForm() async {
+    final created = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(builder: (_) => const ProductFormScreen()),
+    );
+
+    if (created == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Producto creado correctamente.')),
+      );
+    }
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    final provider = context.watch<ProductsProvider>();
+    final profile = context.watch<AuthProvider>().profile;
+
+    // El almacenero NO puede crear productos por ahora.
+    final canManage = profile?.role == AppRole.sysadmin ||
+        profile?.role == AppRole.jefePlanta;
+
+    final q = _query.trim().toLowerCase();
+    final filtered = provider.products.where((p) {
+      if (q.isEmpty) return true;
+      return p.name.toLowerCase().contains(q) ||
+          p.sku.toLowerCase().contains(q) ||
+          (p.barcode ?? '').toLowerCase().contains(q) ||
+          p.customFields.values.any((v) => v.toLowerCase().contains(q));
+    }).toList();
+
+    return Scaffold(
+      backgroundColor: Colors.grey.shade100,
+      appBar: AppBar(
+        title: const Text(
+          'Productos',
+          style: TextStyle(fontWeight: FontWeight.bold),
+        ),
+        backgroundColor: AppTheme.navy,
+        foregroundColor: Colors.white,
+        actions: [
+          if (canManage)
+            IconButton(
+              tooltip: 'Campos personalizados',
+              icon: const Icon(Icons.tune),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CustomFieldsScreen(),
+                  ),
+                );
+              },
+            ),
+          if (canManage)
+            IconButton(
+              tooltip: 'Categorías',
+              icon: const Icon(Icons.category_outlined),
+              onPressed: () {
+                Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CategoriesScreen(),
+                  ),
+                );
+              },
+            ),
+        ],
+      ),
+      floatingActionButton: canManage
+          ? FloatingActionButton.extended(
+        backgroundColor: AppTheme.green,
+        foregroundColor: Colors.white,
+        onPressed: _openForm,
+        icon: const Icon(Icons.add),
+        label: const Text('Nuevo producto'),
+      )
+          : null,
+      body: Column(
+        children: [
+          Padding(
+            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+            child: TextField(
+              controller: _searchController,
+              onChanged: (v) => setState(() => _query = v),
+              decoration: InputDecoration(
+                hintText: 'Buscar por nombre, SKU o código de barras',
+                prefixIcon: const Icon(Icons.search),
+                suffixIcon: _query.isEmpty
+                    ? null
+                    : IconButton(
+                  icon: const Icon(Icons.clear),
+                  onPressed: () {
+                    _searchController.clear();
+                    setState(() => _query = '');
+                  },
+                ),
+              ),
+            ),
+          ),
+          Expanded(child: _buildBody(provider, filtered)),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildBody(ProductsProvider provider, List<Product> products) {
+    if (provider.isLoading && provider.products.isEmpty) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (provider.error != null && provider.products.isEmpty) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(24),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              const Icon(Icons.error_outline, size: 48, color: Colors.red),
+              const SizedBox(height: 12),
+              const Text(
+                'No se pudieron cargar los productos.',
+                style: TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
+              ),
+              const SizedBox(height: 8),
+              Text(provider.error!, textAlign: TextAlign.center),
+              const SizedBox(height: 16),
+              FilledButton(
+                onPressed: provider.loadAll,
+                child: const Text('Reintentar'),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    return RefreshIndicator(
+      onRefresh: provider.loadAll,
+      child: products.isEmpty
+          ? ListView(
+        children: const [
+          SizedBox(height: 120),
+          Center(child: Text('No hay productos para mostrar.')),
+        ],
+      )
+          : ListView.builder(
+        padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
+        itemCount: products.length,
+        itemBuilder: (context, index) {
+          final product = products[index];
+
+          return _ProductCard(
+            product: product,
+            categoryName: provider.categoryName(product.categoryId),
+            unitName: provider.unitName(product.unitCode),
+            customLines: provider.customFieldLines(product),
+          );
+        },
+      ),
+    );
+  }
+}
+
+class _ProductCard extends StatelessWidget {
+  final Product product;
+  final String categoryName;
+  final String unitName;
+  final List<String> customLines;
+
+  const _ProductCard({
+    required this.product,
+    required this.categoryName,
+    required this.unitName,
+    required this.customLines,
+  });
+
+  @override
+  Widget build(BuildContext context) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ListTile(
+        contentPadding: const EdgeInsets.symmetric(
+          horizontal: 16,
+          vertical: 8,
+        ),
+        leading: Container(
+          width: 46,
+          height: 46,
+          decoration: BoxDecoration(
+            color: AppTheme.navy.withValues(alpha: 0.08),
+            borderRadius: BorderRadius.circular(12),
+          ),
+          child: const Icon(
+            Icons.inventory_2_outlined,
+            color: AppTheme.navy,
+          ),
+        ),
+        title: Text(
+          product.name,
+          style: const TextStyle(
+            fontWeight: FontWeight.bold,
+            color: AppTheme.navy,
+          ),
+        ),
+        subtitle: Padding(
+          padding: const EdgeInsets.only(top: 4),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text('SKU: ${product.sku}'),
+              for (final line in customLines) Text(line),
+              if (product.barcode != null && product.barcode!.isNotEmpty)
+                Text('Código: ${product.barcode}'),
+              Text(
+                '$categoryName • $unitName',
+                style: TextStyle(color: Colors.grey.shade600),
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+}

@@ -7,6 +7,7 @@ import '../../providers/auth_provider.dart';
 import '../../screens/organizations/organizations_screen.dart';
 import '../users/users_screen.dart';
 import '../movements/movements_screen.dart';
+import '../products/products_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -165,7 +166,14 @@ class HomeScreen extends StatelessWidget {
                 icon: Icons.inventory_outlined,
                 title: 'Productos',
                 subtitle: 'Consultar inventario y productos',
-                onTap: () {},
+                onTap: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const ProductsScreen(),
+                    ),
+                  );
+                },
               ),
             ],
           ),
