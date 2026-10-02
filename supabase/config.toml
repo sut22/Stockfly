@@ -1,0 +1,22 @@
+
+[functions.create-corporate-user]
+enabled = true
+verify_jwt = false
+import_map = "./functions/create-corporate-user/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/create-corporate-user/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/create-corporate-user/*.html" ]
+
+[functions.block-organization]
+enabled = true
+verify_jwt = false
+import_map = "./functions/block-organization/deno.json"
+# Uncomment to specify a custom file path to the entrypoint.
+# Supported file extensions are: .ts, .js, .mjs, .jsx, .tsx
+entrypoint = "./functions/block-organization/index.ts"
+# Specifies static files to be bundled with the function. Supports glob patterns.
+# For example, if you want to serve static HTML pages in your function:
+# static_files = [ "./functions/block-organization/*.html" ]
