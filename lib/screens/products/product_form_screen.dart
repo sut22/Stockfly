@@ -14,7 +14,9 @@ import '../../services/product_service.dart';
 import 'barcode_scanner_screen.dart';
 
 class ProductFormScreen extends StatefulWidget {
-  const ProductFormScreen({super.key});
+  final Product? readingProduct ; // argumento opcional, si no es null, se entra en modo edicion
+
+  const ProductFormScreen({super.key,this.readingProduct});
 
   @override
   State<ProductFormScreen> createState() => _ProductFormScreenState();
@@ -38,6 +40,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   bool _generatingSku = false;
   bool _skuTaken = false;
   bool _saving = false;
+  bool get _onEditMode => widget.readingProduct != null;
 
   bool _skuManuallyEdited = false;
 
@@ -64,6 +67,17 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     if (_isSysadmin) {
       _loadOrganizations();
+    }
+
+    // AL PULSAR EL PRODUCTO DESDE LA LISTA, la pantalla ya asisgna los valores del Product
+    if ( _onEditMode )
+    {
+      _nameController.text = widget.readingProduct!.name ;
+      _organizationId = widget.readingProduct!.organizationId ;
+      _categoryId = widget.readingProduct!.categoryId ;
+      _unitCode = widget.readingProduct!.unitCode ;
+      _barcodeController.text = widget.readingProduct!.barcode.toString() ;
+      _skuController.text = widget.readingProduct!.sku ;
     }
   }
 
@@ -665,6 +679,39 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
 
+                const SizedBox(height: 16),
+
+                //  ADJUNTAR FOTO
+                SizedBox(
+                  height: 100,
+                  child: ElevatedButton(
+                    onPressed: canSave ? _save : null,
+                    style: ElevatedButton.styleFrom(
+                      //backgroundColor: AppTheme.green,
+                      //foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    child: Column(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      children: [
+                        Icon(
+                          Icons.camera_alt_rounded,
+                          size: 35,
+                        ),
+                        SizedBox(width: 8),
+                        Text(
+                          "Toca para cargar foto"
+                          ,style: TextStyle(
+                            fontSize: 15,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+
                 const SizedBox(height: 28),
 
                 SizedBox(
@@ -688,7 +735,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                     )
                         : const Text(
-                      'Guardar producto',
+                      'Agregar foto',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

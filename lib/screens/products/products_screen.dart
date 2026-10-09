@@ -194,6 +194,16 @@ class _ProductsScreenState extends State<ProductsScreen> {
             categoryName: provider.categoryName(product.categoryId),
             unitName: provider.unitName(product.unitCode),
             customLines: provider.customFieldLines(product),
+            onTap: () {
+              Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProductFormScreen(
+                    readingProduct: product ,
+                  ),
+                ),
+              );
+            },
           );
         },
       ),
@@ -206,12 +216,14 @@ class _ProductCard extends StatelessWidget {
   final String categoryName;
   final String unitName;
   final List<String> customLines;
+  final VoidCallback onTap;
 
   const _ProductCard({
     required this.product,
     required this.categoryName,
     required this.unitName,
     required this.customLines,
+    required this.onTap,
   });
 
   @override
@@ -269,6 +281,7 @@ class _ProductCard extends StatelessWidget {
             ],
           ),
         ),
+        onTap: onTap,
       ),
     );
   }
