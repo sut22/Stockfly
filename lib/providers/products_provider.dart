@@ -120,6 +120,7 @@ class ProductsProvider extends ChangeNotifier {
     required String name,
     required String categoryId,
     required String unitCode,
+    String? photoPath ,
     String? barcode,
     Map<String, String> customFields = const {},
   }) async {
@@ -131,6 +132,7 @@ class ProductsProvider extends ChangeNotifier {
       unitCode: unitCode,
       barcode: barcode,
       customFields: customFields,
+      photoPath: photoPath ,
     );
 
     // Recarga para que aparezca de inmediato en la lista.

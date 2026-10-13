@@ -1,7 +1,11 @@
 import 'dart:async';
+import 'dart:io';
 
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
 import 'package:provider/provider.dart';
+import 'package:stockfly/screens/products/photo_attachment_screen.dart';
+import 'package:stockfly/services/user_images_service.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../models/app_profile.dart';
@@ -15,7 +19,6 @@ import 'barcode_scanner_screen.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? readingProduct ; // argumento opcional, si no es null, se entra en modo edicion
-
   const ProductFormScreen({super.key,this.readingProduct});
 
   @override
@@ -52,8 +55,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   final Map<String, String?> _customValues = {};
 
+  XFile? _productImage ;
+
   @override
-  void initState() {
+  void initState () {
     super.initState();
 
     final profile = context.read<AuthProvider>().profile;
@@ -78,7 +83,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _unitCode = widget.readingProduct!.unitCode ;
       _barcodeController.text = widget.readingProduct!.barcode.toString() ;
       _skuController.text = widget.readingProduct!.sku ;
+
+      //  obtener imagen desde supabase
+      GetImageFromSupabase () ;
     }
+  }
+
+  Future < void > GetImageFromSupabase () async
+  {
+    final image = await context.read<UserImagesService>().RecievePhotoFromBucket ( widget.readingProduct!.sku ) ;
+
+    if ( ! mounted ) return;
+    setState ( () { _productImage = image ; } ) ;
   }
 
   @override
@@ -319,6 +335,25 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
           customFields: _collectCustomFields(organizationId),
           barcode: _barcodeController.text,
         );
+
+        //  subir foto a supabase
+        if ( _productImage != null )
+        {
+          try {
+            await context.read < UserImagesService > ().UploadPhotoToBucket (
+              _skuController.text,
+              _productImage! ,
+            );
+
+            _showMessage ( "Foto subida correctamente" );
+            print ( "Photo upload success" );
+          }
+          catch ( error )
+          {
+            _showMessage ( "Error al subir la foto $error" );
+            print ( "Photo upload failed: $error" );
+          }
+        }
 
         if (!mounted) return;
 
@@ -682,10 +717,18 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                 const SizedBox(height: 16),
 
                 //  ADJUNTAR FOTO
-                SizedBox(
+                SizedBox (
                   height: 100,
-                  child: ElevatedButton(
-                    onPressed: canSave ? _save : null,
+                  child: ElevatedButton (
+                    onPressed: () async {
+                      final imageFromAttachmentScreen = await Navigator.push (
+                        context ,
+                        MaterialPageRoute ( builder: (_) => PhotoAttachmentScreen () )
+                      ) ;
+
+                      setState ( () { _productImage = imageFromAttachmentScreen ; } ) ;
+                    } ,
+
                     style: ElevatedButton.styleFrom(
                       //backgroundColor: AppTheme.green,
                       //foregroundColor: Colors.white,
@@ -712,8 +755,16 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                 ),
 
+                if ( _productImage != null )
+                  SizedBox (
+                    height: 150 ,
+                    width: 300 ,
+                    child : Image.file ( File ( _productImage!.path ) ) ,
+                  ) ,
+
                 const SizedBox(height: 28),
 
+                //  GUARDAR PRODUCTO
                 SizedBox(
                   height: 52,
                   child: ElevatedButton(
@@ -735,7 +786,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                       ),
                     )
                         : const Text(
-                      'Agregar foto',
+                      'Guardar',
                       style: TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,

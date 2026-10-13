@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:stockfly/services/user_images_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import 'core/config/supabase_config.dart';
@@ -67,6 +68,9 @@ class StockFlowApp extends StatelessWidget {
         ),
         Provider<ProductService>(
           create: (_) => ProductService(supabase),
+        ),
+        Provider<UserImagesService>(
+          create: (_) => UserImagesService ( Supabase.instance.client , )
         ),
         ChangeNotifierProvider<UsersProvider>(
           create: (context) => UsersProvider(

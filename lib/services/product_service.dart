@@ -67,6 +67,7 @@ class ProductService {
     required String name,
     required String categoryId,
     required String unitCode,
+    String? photoPath ,
     String? barcode,
     Map<String, String> customFields = const {},
   }) async {
@@ -89,6 +90,7 @@ class ProductService {
       'custom_fields': customFields,
       'created_by': user.id,
       'is_active': true,
+      'photo_path': photoPath ,
     });
   }
 
@@ -170,6 +172,7 @@ class ProductService {
     bool? isRequired,
     bool? includeInSku,
     bool? isActive,
+    String? photoPath ,
   }) async {
     final updates = <String, dynamic>{};
 
@@ -177,6 +180,7 @@ class ProductService {
     if (isRequired != null) updates['is_required'] = isRequired;
     if (includeInSku != null) updates['include_in_sku'] = includeInSku;
     if (isActive != null) updates['is_active'] = isActive;
+    if ( photoPath != null ) updates['photo_path'] = photoPath ;
 
     if (updates.isEmpty) return;
 
