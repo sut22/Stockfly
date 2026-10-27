@@ -1,6 +1,6 @@
 {
-    "name": "stockfly",
-    "short_name": "stockfly",
+    "name": "Stockflow",
+    "short_name": "stockflow",
     "start_url": ".",
     "display": "standalone",
     "background_color": "#0175C2",
