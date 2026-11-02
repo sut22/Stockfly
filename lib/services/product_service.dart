@@ -61,6 +61,97 @@ class ProductService {
 
   // PRODUCTOS
 
+  // VARIANTES
+
+  /// SKUs existentes de la organización que empiezan con alguno de los
+  /// prefijos. Los prefijos solo contienen A-Z, 0-9 y "-", por eso es
+  /// seguro armarlos dentro de .or().
+  Future<List<String>> skusWithPrefixes(
+      String organizationId,
+      List<String> prefixes,
+      ) async {
+    if (prefixes.isEmpty) return [];
+
+    final filter = prefixes.map((p) => 'sku.ilike.$p-%').join(',');
+
+    final data = await _client
+        .from('products')
+        .select('sku')
+        .eq('organization_id', organizationId)
+        .or(filter);
+
+    return data.map<String>((r) => r['sku'] as String).toList();
+  }
+
+  /// De la lista recibida, devuelve los SKU que ya existen.
+  Future<Set<String>> existingSkus(
+      String organizationId,
+      List<String> skus,
+      ) async {
+    if (skus.isEmpty) return {};
+
+    final data = await _client
+        .from('products')
+        .select('sku')
+        .eq('organization_id', organizationId)
+        .inFilter('sku', skus);
+
+    return data
+        .map<String>((r) => (r['sku'] as String).toUpperCase())
+        .toSet();
+  }
+
+  /// De la lista recibida, devuelve los códigos de barras que ya existen.
+  Future<Set<String>> existingBarcodes(List<String> codes) async {
+    if (codes.isEmpty) return {};
+
+    final data = await _client
+        .from('products')
+        .select('barcode')
+        .inFilter('barcode', codes);
+
+    return data.map<String>((r) => r['barcode'] as String).toSet();
+  }
+
+  Future<bool> groupNameExists(String organizationId, String name) async {
+    // Escapa los comodines de ilike para comparar el nombre literal.
+    final escaped = name
+        .trim()
+        .replaceAll(r'\', r'\\')
+        .replaceAll('%', r'\%')
+        .replaceAll('_', r'\_');
+
+    final data = await _client
+        .from('product_groups')
+        .select('id')
+        .eq('organization_id', organizationId)
+        .ilike('name', escaped)
+        .limit(1);
+
+    return data.isNotEmpty;
+  }
+
+  /// Crea el grupo y todas sus variantes en una sola transacción (RPC).
+  Future<String> createVariants({
+    required String organizationId,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    required List<String> axes,
+    required List<Map<String, dynamic>> variants,
+  }) async {
+    final result = await _client.rpc('create_product_variants', params: {
+      'p_organization_id': organizationId,
+      'p_name': name,
+      'p_category_id': categoryId,
+      'p_unit_code': unitCode,
+      'p_axes': axes,
+      'p_variants': variants,
+    });
+
+    return result as String;
+  }
+
   Future<void> createProduct({
     required String organizationId,
     required String sku,
@@ -156,6 +247,7 @@ class ProductService {
     required String label,
     required bool isRequired,
     required bool includeInSku,
+    String? categoryId,
   }) async {
     await _client.from('product_field_definitions').insert({
       'organization_id': organizationId,
@@ -163,6 +255,7 @@ class ProductService {
       'label': label.trim(),
       'is_required': isRequired,
       'include_in_sku': includeInSku,
+      'category_id': categoryId,
     });
   }
 

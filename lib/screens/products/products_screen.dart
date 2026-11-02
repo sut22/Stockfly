@@ -9,6 +9,7 @@ import '../../providers/products_provider.dart';
 import 'categories_screen.dart';
 import 'custom_fields_screen.dart';
 import 'product_form_screen.dart';
+import 'variants_form_screen.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -38,9 +39,37 @@ class _ProductsScreenState extends State<ProductsScreen> {
   }
 
   Future<void> _openForm() async {
+    final withVariants = await showModalBottomSheet<bool>(
+      context: context,
+      builder: (sheetContext) => SafeArea(
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            ListTile(
+              leading: const Icon(Icons.inventory_2_outlined),
+              title: const Text('Producto simple'),
+              onTap: () => Navigator.pop(sheetContext, false),
+            ),
+            ListTile(
+              leading: const Icon(Icons.account_tree_outlined),
+              title: const Text('Producto con variantes'),
+              subtitle: const Text('Tallas, colores, sabores, presentaciones…'),
+              onTap: () => Navigator.pop(sheetContext, true),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (withVariants == null || !mounted) return;
+
     final created = await Navigator.push<bool>(
       context,
-      MaterialPageRoute(builder: (_) => const ProductFormScreen()),
+      MaterialPageRoute(
+        builder: (_) => withVariants
+            ? const VariantsFormScreen()
+            : const ProductFormScreen(),
+      ),
     );
 
     if (created == true && mounted) {
