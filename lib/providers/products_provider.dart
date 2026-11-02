@@ -44,11 +44,20 @@ class ProductsProvider extends ChangeNotifier {
   }
 
   /// Campos activos de una organización, en orden de creación.
-  List<ProductFieldDefinition> activeFieldsFor(String? organizationId) {
+  ///
+  /// Si el campo tiene categoría, solo aparece para esa categoría.
+  /// Los campos sin categoría aparecen siempre.
+  List<ProductFieldDefinition> activeFieldsFor(
+      String? organizationId, {
+        String? categoryId,
+      }) {
     if (organizationId == null) return const [];
 
     return _fieldDefinitions
-        .where((f) => f.isActive && f.organizationId == organizationId)
+        .where((f) =>
+    f.isActive &&
+        f.organizationId == organizationId &&
+        (f.categoryId == null || f.categoryId == categoryId))
         .toList();
   }
 
@@ -139,6 +148,30 @@ class ProductsProvider extends ChangeNotifier {
     await loadAll();
   }
 
+  // VARIANTES
+
+  /// Crea el grupo y todas sus variantes en una sola transacción.
+  /// Lanza la excepción para que la pantalla muestre el error concreto.
+  Future<void> createVariants({
+    required String organizationId,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    required List<String> axes,
+    required List<Map<String, dynamic>> variants,
+  }) async {
+    await service.createVariants(
+      organizationId: organizationId,
+      name: name,
+      categoryId: categoryId,
+      unitCode: unitCode,
+      axes: axes,
+      variants: variants,
+    );
+
+    await loadAll();
+  }
+
   // CATEGORÍAS
 
   Future<void> createCategory({
@@ -172,12 +205,14 @@ class ProductsProvider extends ChangeNotifier {
     required String label,
     required bool isRequired,
     required bool includeInSku,
+    String? categoryId,
   }) async {
     await service.createFieldDefinition(
       organizationId: organizationId,
       label: label,
       isRequired: isRequired,
       includeInSku: includeInSku,
+      categoryId: categoryId,
     );
     await loadFieldDefinitions();
   }

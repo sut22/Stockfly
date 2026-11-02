@@ -77,6 +77,9 @@ class ProductFieldDefinition {
   final bool isActive;
   final List<ProductFieldOption> options;
 
+  /// null = el campo aplica a todas las categorías.
+  final String? categoryId;
+
   const ProductFieldDefinition({
     required this.id,
     required this.organizationId,
@@ -86,6 +89,7 @@ class ProductFieldDefinition {
     required this.includeInSku,
     required this.isActive,
     required this.options,
+    this.categoryId,
   });
 
   factory ProductFieldDefinition.fromMap(
@@ -101,6 +105,7 @@ class ProductFieldDefinition {
       includeInSku: map['include_in_sku'] as bool? ?? false,
       isActive: map['is_active'] as bool? ?? true,
       options: options,
+      categoryId: map['category_id'] as String?,
     );
   }
 }
