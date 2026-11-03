@@ -94,6 +94,33 @@ class ProductService {
     });
   }
 
+  /// Actualiza un producto existente por su ID, sin insertar otra fila.
+  Future<void> updateProduct({
+    required String id,
+    required String organizationId,
+    required String sku,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    String? barcode,
+    Map<String, String> customFields = const {},
+  }) async {
+    final cleanBarcode = barcode?.trim();
+
+    await _client.from('products').update({
+      'organization_id': organizationId,
+      'sku': sku.trim().toUpperCase(),
+      'name': name.trim(),
+      'barcode': (cleanBarcode == null || cleanBarcode.isEmpty)
+          ? null
+          : cleanBarcode,
+      'category_id': categoryId,
+      'unit_code': unitCode,
+      'custom_fields': customFields,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', id);
+  }
+
   // CATEGORÍAS
 
   Future<void> createCategory({

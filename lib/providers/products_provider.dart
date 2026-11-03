@@ -139,6 +139,30 @@ class ProductsProvider extends ChangeNotifier {
     await loadAll();
   }
 
+  /// Actualiza el producto existente y recarga el listado.
+  Future<void> updateProduct({
+    required String id,
+    required String organizationId,
+    required String sku,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    String? barcode,
+    Map<String, String> customFields = const {},
+  }) async {
+    await service.updateProduct(
+      id: id,
+      organizationId: organizationId,
+      sku: sku,
+      name: name,
+      categoryId: categoryId,
+      unitCode: unitCode,
+      barcode: barcode,
+      customFields: customFields,
+    );
+    await loadAll();
+  }
+
   // CATEGORÍAS
 
   Future<void> createCategory({
