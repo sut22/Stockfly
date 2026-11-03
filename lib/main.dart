@@ -43,18 +43,18 @@ class StockFlowApp extends StatelessWidget {
       );
     }
 
-    final supabase = Supabase.instance.client;
+    final supabaseClient = Supabase.instance.client;
 
     return MultiProvider(
       providers: [
         Provider<AuthService>(
-          create: (_) => AuthService(supabase),
+          create: (_) => AuthService(supabaseClient),
         ),
         Provider<ProfileService>(
-          create: (_) => ProfileService(supabase),
+          create: (_) => ProfileService(supabaseClient),
         ),
         Provider<AdminService>(
-          create: (_) => AdminService(supabase),
+          create: (_) => AdminService(supabaseClient),
         ),
         Provider<OrganizationService>(
           create: (context) => OrganizationService(
@@ -67,10 +67,10 @@ class StockFlowApp extends StatelessWidget {
           ),
         ),
         Provider<ProductService>(
-          create: (_) => ProductService(supabase),
+          create: (_) => ProductService(supabaseClient),
         ),
         Provider<UserImagesService>(
-          create: (_) => UserImagesService ( Supabase.instance.client , )
+          create: (_) => UserImagesService ( supabaseClient )
         ),
         ChangeNotifierProvider<UsersProvider>(
           create: (context) => UsersProvider(

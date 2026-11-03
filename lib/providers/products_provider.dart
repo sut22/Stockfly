@@ -12,6 +12,7 @@ class ProductsProvider extends ChangeNotifier {
   List<ProductCategory> _categories = [];
   List<ProductUnit> _units = [];
   List<ProductFieldDefinition> _fieldDefinitions = [];
+
   bool _isLoading = false;
   String? _error;
 
@@ -44,11 +45,21 @@ class ProductsProvider extends ChangeNotifier {
   }
 
   /// Campos activos de una organización, en orden de creación.
-  List<ProductFieldDefinition> activeFieldsFor(String? organizationId) {
+  /// Si el campo tiene categoría, solo aparece para esa categoría.
+  /// Los campos sin categoría aparecen siempre.
+  List<ProductFieldDefinition> activeFieldsFor(
+    String? organizationId, {
+    String? categoryId,
+  }) {
     if (organizationId == null) return const [];
 
     return _fieldDefinitions
-        .where((f) => f.isActive && f.organizationId == organizationId)
+        .where(
+          (f) =>
+              f.isActive &&
+              f.organizationId == organizationId &&
+              (f.categoryId == null || f.categoryId == categoryId),
+        )
         .toList();
   }
 
@@ -67,6 +78,8 @@ class ProductsProvider extends ChangeNotifier {
 
     return lines;
   }
+
+  // CARGA DE DATOS
 
   Future<void> loadAll() async {
     _isLoading = true;
@@ -113,6 +126,9 @@ class ProductsProvider extends ChangeNotifier {
     notifyListeners();
   }
 
+  // PRODUCTOS
+
+  /// Crea un nuevo producto y actualiza el listado.
   /// Lanza la excepción para que el formulario muestre el error concreto.
   Future<void> createProduct({
     required String organizationId,
@@ -120,7 +136,7 @@ class ProductsProvider extends ChangeNotifier {
     required String name,
     required String categoryId,
     required String unitCode,
-    String? photoPath ,
+    String? photoPath,
     String? barcode,
     Map<String, String> customFields = const {},
   }) async {
@@ -132,14 +148,13 @@ class ProductsProvider extends ChangeNotifier {
       unitCode: unitCode,
       barcode: barcode,
       customFields: customFields,
-      photoPath: photoPath ,
+      photoPath: photoPath,
     );
 
-    // Recarga para que aparezca de inmediato en la lista.
     await loadAll();
   }
 
-  /// Actualiza el producto existente y recarga el listado.
+  /// Actualiza un producto existente sin crear un duplicado.
   Future<void> updateProduct({
     required String id,
     required String organizationId,
@@ -160,6 +175,31 @@ class ProductsProvider extends ChangeNotifier {
       barcode: barcode,
       customFields: customFields,
     );
+
+    await loadAll();
+  }
+
+  // VARIANTES - HU-15
+
+  /// Crea el grupo y todas sus variantes en una sola transacción.
+  /// Lanza la excepción para que la pantalla muestre el error concreto.
+  Future<void> createVariants({
+    required String organizationId,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    required List<String> axes,
+    required List<Map<String, dynamic>> variants,
+  }) async {
+    await service.createVariants(
+      organizationId: organizationId,
+      name: name,
+      categoryId: categoryId,
+      unitCode: unitCode,
+      axes: axes,
+      variants: variants,
+    );
+
     await loadAll();
   }
 
@@ -169,10 +209,8 @@ class ProductsProvider extends ChangeNotifier {
     required String name,
     required String? organizationId,
   }) async {
-    await service.createCategory(
-      name: name,
-      organizationId: organizationId,
-    );
+    await service.createCategory(name: name, organizationId: organizationId);
+
     await loadCategories();
   }
 
@@ -181,6 +219,7 @@ class ProductsProvider extends ChangeNotifier {
     required String name,
   }) async {
     await service.renameCategory(id: id, name: name);
+
     await loadCategories();
   }
 
@@ -196,13 +235,16 @@ class ProductsProvider extends ChangeNotifier {
     required String label,
     required bool isRequired,
     required bool includeInSku,
+    String? categoryId,
   }) async {
     await service.createFieldDefinition(
       organizationId: organizationId,
       label: label,
       isRequired: isRequired,
       includeInSku: includeInSku,
+      categoryId: categoryId,
     );
+
     await loadFieldDefinitions();
   }
 
@@ -220,6 +262,7 @@ class ProductsProvider extends ChangeNotifier {
       includeInSku: includeInSku,
       isActive: isActive,
     );
+
     await loadFieldDefinitions();
   }
 
@@ -228,6 +271,7 @@ class ProductsProvider extends ChangeNotifier {
     required String value,
   }) async {
     await service.addFieldOption(fieldId: fieldId, value: value);
+
     await loadFieldDefinitions();
   }
 
@@ -236,6 +280,7 @@ class ProductsProvider extends ChangeNotifier {
     required bool isActive,
   }) async {
     await service.setFieldOptionActive(id: id, isActive: isActive);
+
     await loadFieldDefinitions();
   }
 }

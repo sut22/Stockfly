@@ -48,13 +48,11 @@ class InventoryMovementService {
     });
   }
 
-  Future<void> confirmMovement(String movementId) async {
+  Future < void > confirmMovement ( String movementId ) async {
     await _client
-        .from('inventory_movements')
-        .update({
-      'status': 'confirmed',
-    })
-        .eq('id', movementId);
+        .from ( 'inventory_movements' )
+        .update ( { 'status': 'confirmed' } )
+        .eq ( 'id', movementId ) ;
   }
 
   static String _typeValue(MovementType type) {

@@ -1,7 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
-
 import '../../core/theme/app_theme.dart';
 import '../../models/app_profile.dart';
 import '../../models/inventory_movement.dart';
@@ -9,193 +8,169 @@ import '../../providers/auth_provider.dart';
 import '../../services/inventory_movement_service.dart';
 
 class MovementsScreen extends StatefulWidget {
-  const MovementsScreen({super.key});
-
-  @override
-  State<MovementsScreen> createState() => _MovementsScreenState();
+  const MovementsScreen ( { super.key } ) ;
+  @override State<MovementsScreen> createState() => _MovementsScreenState () ;
 }
 
 class _MovementsScreenState extends State<MovementsScreen> {
-  late Future<_MovementData> _dataFuture;
+  late Future < _MovementData > _dataFuture;
+  final _supabaseClient = Supabase.instance.client ;
 
-  @override
-  void initState() {
-    super.initState();
-    _dataFuture = _loadData();
+  @override void initState () {
+    super.initState () ;
+    _dataFuture = _loadData () ;
   }
 
-  Future<_MovementData> _loadData() async {
-    final client = Supabase.instance.client;
+  //  obtener movimientos de supabase, y obtener los datos de los prodcutos que aparecen ahí
+  Future < _MovementData > _loadData() async {
+    final movementService = context.read < InventoryMovementService > () ;
 
-    final movementService =
-    context.read<InventoryMovementService>();
+    final movements = await movementService.listMovements () ; // movimientos registrados en supabase
 
-    final movements = await movementService.listMovements();
-
-    final productsData = await client
+    final productsData = await _supabaseClient // productos existentes en supabase
         .from('products')
         .select('id, sku, name, unit_code')
         .order('name');
 
-    final products = <String, _ProductInfo>{};
+    //  productos en un Map
+    final products = < String , ProductInfo > {} ; // productId , data
 
-    for (final item in productsData) {
-      products[item['id'] as String] = _ProductInfo(
+    for ( final item in productsData ) {
+      //          key                       data
+      products [item['id'] as String] = ProductInfo (
         id: item['id'] as String,
         sku: item['sku'] as String? ?? '',
         name: item['name'] as String? ?? '',
         unitCode: item['unit_code'] as String? ?? '',
-      );
+      ) ;
     }
 
-    return _MovementData(
-      movements: movements,
-      products: products,
-    );
-  }
+    return _MovementData (
+      movements: movements ,
+      products: products ,
+    ) ;
+  } // _loadData () ---------
 
-  void _reload() {
-    if (!mounted) return;
+
+  //  recargar los widgets
+  void _reload () {
+    if ( !mounted ) return ;
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
-      if (!mounted) return;
+      if ( !mounted ) return ;
 
-      setState(() {
-        _dataFuture = _loadData();
-      });
-    });
-  }
+      setState( () { _dataFuture = _loadData () ; } ) ;
+    } ) ;
+  } // _reload () ------
 
-  Future<void> _showCreateMovementDialog() async {
-    final authProvider = context.read<AuthProvider>();
-    final profile = authProvider.profile;
 
-    if (profile == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'No se pudo obtener el perfil del usuario.',
-          ),
-        ),
-      );
+  Future < void > _showCreateMovementDialog () async {
+    final authProvider = context.read < AuthProvider > () ;
+    final profile = authProvider.profile ;
+
+    if ( profile == null ) {
+      ScaffoldMessenger.of ( context ).showSnackBar(
+        const SnackBar (
+          content: Text ( 'No se pudo obtener el perfil del usuario.' ) ,
+        ) ,
+      ) ;
       return;
     }
 
-    final client = Supabase.instance.client;
+    //#region ORGANIZACIONES ------------------------------------------------------------------------
+    //  OrganizationInfo es una clase que consta de "id" y "name" para representar una organizacion
+    List < OrganizationInfo > organizationsList = [] ;
 
-    // ----------------------------------------------------------
-    // ORGANIZACIONES
-    // ----------------------------------------------------------
+    //  si el usuario es el ADMIN
+    if ( profile.role == AppRole.sysadmin ) {
+      //  organizaciones declaradas en Supabase
+      final organizationsData = await _supabaseClient
+          .from ( 'organizations' )
+          .select ( 'id, name, status' )
+          .eq ( 'status', 'active' )
+          .order ( 'name' ) ;
 
-    List<_OrganizationInfo> organizations = [];
+      if ( !mounted ) return ;
 
-    if (profile.role == AppRole.sysadmin) {
-      final organizationsData = await client
-          .from('organizations')
-          .select('id, name, status')
-          .eq('status', 'active')
-          .order('name');
-
-      if (!mounted) return;
-
-      organizations = organizationsData
-          .map<_OrganizationInfo>(
-            (item) => _OrganizationInfo(
+      //  los datos se supabase son escritos en instancias de OrganizationInfo y pasados a organizationsList
+      organizationsList = organizationsData.map < OrganizationInfo > ( ( item ) => OrganizationInfo (
           id: item['id'] as String,
           name: item['name'] as String? ?? '',
-        ),
-      )
-          .toList();
+        ) ,
+      ).toList () ;
 
-      if (organizations.isEmpty) {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'No hay organizaciones activas disponibles.',
-            ),
-          ),
-        );
-        return;
+
+      if ( organizationsList.isEmpty ) {
+        ScaffoldMessenger.of ( context ).showSnackBar(
+          const SnackBar (
+            content: Text ( 'No hay organizaciones activas disponibles.' ) ,
+          ) ,
+        ) ;
+        return ;
       }
-    } else if (profile.organizationId == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text(
-            'El usuario no tiene una organización asignada.',
-          ),
-        ),
-      );
-      return;
     }
+    //  si el usuario NO es el ADMIN
+    else if ( profile.organizationId == null )
+    {
+      ScaffoldMessenger.of ( context ).showSnackBar(
+        const SnackBar(
+          content: Text ( 'El usuario no tiene una organización asignada.' ) ,
+        ),
+      ) ;
+      return ;
+    }
+    //#endregion
 
-    // ----------------------------------------------------------
-    // PRODUCTOS
-    // ----------------------------------------------------------
 
-    final productsData = await client
-        .from('products')
-        .select('id, sku, name, unit_code')
-        .order('name');
+    //region PRODUCTOS ----------------------------------------------------------
+    final productsData = await _supabaseClient
+        .from ( 'products' )
+        .select ( 'id, sku, name, unit_code' )
+        .order ( 'name' ) ;
 
-    if (!mounted) return;
+    if ( !mounted ) return ;
 
-    final products = productsData
-        .map<_ProductInfo>(
-          (item) => _ProductInfo(
+    final products = productsData.map < ProductInfo > ( ( item ) => ProductInfo (
         id: item['id'] as String,
         sku: item['sku'] as String? ?? '',
         name: item['name'] as String? ?? '',
         unitCode: item['unit_code'] as String? ?? '',
       ),
-    )
-        .toList();
+    ).toList () ;
 
-    if (products.isEmpty) {
-      ScaffoldMessenger.of(context).showSnackBar(
+    if ( products.isEmpty ) {
+      ScaffoldMessenger.of ( context ).showSnackBar(
         const SnackBar(
-          content: Text(
-            'No hay productos disponibles.',
-          ),
+          content: Text ( 'No hay productos disponibles.' ) ,
         ),
       );
-      return;
+      return ;
     }
 
-    // ----------------------------------------------------------
-    // DIALOGO
-    // ----------------------------------------------------------
-
-    final result = await showDialog<_CreateMovementResult>(
-      context: context,
+    final result = await showDialog < _CreateMovementResult > (
+      context: context ,
       builder: (_) {
-        return _CreateMovementDialog(
-          organizations: organizations,
-          products: products,
-          isSysadmin: profile.role == AppRole.sysadmin,
-          defaultOrganizationId: profile.organizationId,
-        );
-      },
-    );
+        return _CreateMovementDialog (
+          organizations: organizationsList ,
+          products: products ,
+          isSysadmin: profile.role == AppRole.sysadmin ,
+          defaultOrganizationId: profile.organizationId ,
+        ) ;
+      } ,
+    ) ;
 
-    if (!mounted || result == null) return;
-
-    // ----------------------------------------------------------
-    // GUARDAR MOVIMIENTO
-    // ----------------------------------------------------------
-
-    try {
-      await context
-          .read<InventoryMovementService>()
-          .createMovement(
-        organizationId: result.organizationId,
-        productId: result.productId,
-        type: result.type,
-        quantity: result.quantity,
-        notes: result.notes,
-      );
+    if ( !mounted || result == null ) return ;
+    try
+    {
+      await context.read < InventoryMovementService > ().createMovement (
+        organizationId: result.organizationId ,
+        productId: result.productId ,
+        type: result.type ,
+        quantity: result.quantity ,
+        notes: result.notes ,
+      ) ;
 
       if (!mounted) return;
-
       _reload();
 
       ScaffoldMessenger.of(context).showSnackBar(
@@ -205,370 +180,146 @@ class _MovementsScreenState extends State<MovementsScreen> {
           ),
         ),
       );
-    } catch (e) {
-      if (!mounted) return;
+    }
+    catch ( e )
+    {
+      if ( !mounted ) return ;
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of ( context ).showSnackBar(
         SnackBar(
-          content: Text(
-            'No se pudo registrar el movimiento: $e',
-          ),
+          content: Text ( 'No se pudo registrar el movimiento: $e' ) ,
         ),
       );
     }
   }
+  //#endregion
 
-  Future<void> _confirmMovement(
-      InventoryMovement movement,
-      ) async {
+  //#region CONFIRMAR MOVIMIENTO
+  Future < void > _confirmMovement ( InventoryMovement movement ) async
+  {
     try {
-      await context
-          .read<InventoryMovementService>()
-          .confirmMovement(movement.id);
+      await context.read < InventoryMovementService >().confirmMovement ( movement.id ) ;
 
       if (!mounted) return;
-
       _reload();
 
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Movimiento confirmado correctamente.',
-          ),
-        ),
+            'Movimiento confirmado correctamente.' ) ,
+        ) ,
       );
-    } catch (e) {
-      if (!mounted) return;
+    }
+    catch ( e )
+    {
+      if ( !mounted ) return ;
 
-      ScaffoldMessenger.of(context).showSnackBar(
+      ScaffoldMessenger.of ( context ).showSnackBar(
         SnackBar(
           content: Text(
-            'No se pudo confirmar el movimiento: $e',
-          ),
+            'No se pudo confirmar el movimiento: $e' ) ,
         ),
       );
     }
   }
+  //#endregion
 
-  String _movementTypeLabel(MovementType type) {
-    switch (type) {
-      case MovementType.entry:
-        return 'Entrada';
-      case MovementType.exit:
-        return 'Salida';
-      case MovementType.waste:
-        return 'Merma';
+
+  //#region MOVEMENT TYPE STYLING
+  String _movementTypeLabel ( MovementType type ) {
+    switch ( type ) {
+      case MovementType.entry : return 'Entrada' ;
+      case MovementType.exit : return 'Salida' ;
+      case MovementType.waste : return 'Merma' ;
     }
   }
 
   IconData _movementIcon(MovementType type) {
-    switch (type) {
-      case MovementType.entry:
-        return Icons.arrow_downward_rounded;
-      case MovementType.exit:
-        return Icons.arrow_upward_rounded;
-      case MovementType.waste:
-        return Icons.delete_outline_rounded;
+    switch ( type ) {
+      case MovementType.entry : return Icons.arrow_downward_rounded ;
+      case MovementType.exit : return Icons.arrow_upward_rounded ;
+      case MovementType.waste : return Icons.delete_outline_rounded ;
     }
   }
 
-  Color _movementColor(MovementType type) {
-    switch (type) {
-      case MovementType.entry:
-        return Colors.green;
-      case MovementType.exit:
-        return Colors.orange;
-      case MovementType.waste:
-        return Colors.red;
+  Color _movementColor ( MovementType type ) {
+    switch ( type ) {
+      case MovementType.entry : return Colors.green ;
+      case MovementType.exit : return Colors.orange ;
+      case MovementType.waste : return Colors.red ;
     }
   }
 
   String _statusLabel(MovementStatus status) {
     switch (status) {
-      case MovementStatus.pending:
-        return 'Pendiente';
-      case MovementStatus.confirmed:
-        return 'Confirmado';
+      case MovementStatus.pending : return 'Pendiente' ;
+      case MovementStatus.confirmed : return 'Confirmado' ;
     }
   }
+  //#endregion
 
-  @override
-  Widget build(BuildContext context) {
-    final authProvider = context.watch<AuthProvider>();
-    final profile = authProvider.profile;
 
-    final canManage =
-        profile?.role == AppRole.almacenero ||
-            profile?.role == AppRole.sysadmin;
 
-    return Scaffold(
-      backgroundColor: Colors.grey.shade100,
-      appBar: AppBar(
-        title: const Text(
-          'Movimientos',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
-        ),
+
+  //#region WIDGETS -------------------------------------------------------------------------
+  @override Widget build ( BuildContext context ) {
+    final authProvider = context.watch < AuthProvider > () ;
+    final profile = authProvider.profile ;
+    final canManage = profile?.role == AppRole.almacenero || profile?.role == AppRole.sysadmin ;
+
+    return Scaffold (
+      backgroundColor: Colors.grey.shade100 ,
+      appBar: AppBar (
+        title: const Text (
+          'Movimientos recientes:',
+          style: TextStyle ( fontWeight: FontWeight.bold ) ,
+        ) ,
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
         elevation: 0,
-      ),
-      floatingActionButton: canManage
-          ? FloatingActionButton.extended(
-        onPressed: _showCreateMovementDialog,
-        backgroundColor: AppTheme.navy,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo movimiento'),
-      )
-          : null,
-      body: FutureBuilder<_MovementData>(
-        future: _dataFuture,
-        builder: (context, snapshot) {
-          if (snapshot.connectionState ==
-              ConnectionState.waiting) {
-            return const Center(
-              child: CircularProgressIndicator(),
-            );
-          }
+      ) ,
+      floatingActionButton: canManage ? _newMovementFloatingButton () : null ,
 
-          if (snapshot.hasError) {
-            return Center(
-              child: Padding(
-                padding: const EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    const Icon(
-                      Icons.error_outline,
-                      size: 48,
-                      color: Colors.red,
-                    ),
-                    const SizedBox(height: 12),
-                    const Text(
-                      'No se pudieron cargar los movimientos.',
-                      textAlign: TextAlign.center,
-                      style: TextStyle(
-                        fontSize: 17,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      '${snapshot.error}',
-                      textAlign: TextAlign.center,
-                    ),
-                    const SizedBox(height: 16),
-                    FilledButton(
-                      onPressed: _reload,
-                      child: const Text('Reintentar'),
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
+      //  BODY ------------
+      body: FutureBuilder < _MovementData > (
+        future: _dataFuture ,
+        builder: ( context , snapshot ) {
 
-          final data = snapshot.data;
+          //  mientras está cargando mostrar el círculo que gira
+          if ( snapshot.connectionState == ConnectionState.waiting ) {
+            return const Center ( child: CircularProgressIndicator () ) ; }
 
-          if (data == null || data.movements.isEmpty) {
-            return const Center(
-              child: Padding(
-                padding: EdgeInsets.all(24),
-                child: Column(
-                  mainAxisSize: MainAxisSize.min,
-                  children: [
-                    Icon(
-                      Icons.swap_vert_rounded,
-                      size: 64,
-                      color: AppTheme.navy,
-                    ),
-                    SizedBox(height: 16),
-                    Text(
-                      'No hay movimientos registrados.',
-                      style: TextStyle(
-                        fontSize: 18,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 8),
-                    Text(
-                      'Los movimientos de inventario aparecerán aquí.',
-                      textAlign: TextAlign.center,
-                    ),
-                  ],
-                ),
-              ),
-            );
-          }
+          //  si cargó mal, mostrar la pantalla de error y el botón de reintentar
+          if ( snapshot.hasError ) return _snapshotErrorBuilder ( snapshot ) ;
 
-          return RefreshIndicator(
-            onRefresh: () async {
-              _reload();
-              await _dataFuture;
-            },
-            child: ListView.builder(
+          //  data final obtenida de correctamente tener el snapshot
+          final data = snapshot.data ;
+
+          //  si la data está vacía, mostrar que no existen movimientos registrados
+          if ( data == null || data.movements.isEmpty ) { return _snapshotEmptyBuilder () ; }
+
+          //  Map's con los movimientos agrupados, y la lista de llaves
+          final groupedMovementsMap = _groupMovementsByDate ( data.movements ) ;
+          final groupKeys = groupedMovementsMap.keys.toList () ;
+
+          return RefreshIndicator (
+            onRefresh: () async { _reload() ; await _dataFuture ; } ,
+            child: ListView.builder (
               padding: const EdgeInsets.all(16),
-              itemCount: data.movements.length,
-              itemBuilder: (context, index) {
-                final movement = data.movements[index];
+              itemCount: groupKeys.length,
+              itemBuilder: (context, index)
+              {
+                //  DIBUJAR LOS CARDS DE LOS MOVIMIENTOS
+                final movement = data.movements [ index ] ;
+                final product = data.products [ movement.productId ]! ;
+                final movementColor = _movementColor ( movement.type ) ;
 
-                final product =
-                data.products[movement.productId];
+                final dateString = groupKeys [ index ] ;
+                final dayMovements = groupedMovementsMap[dateString]!;
 
-                final movementColor =
-                _movementColor(movement.type);
+                return _buildDateExpansionTile(dateString, dayMovements, data.products, canManage);
 
-                return Container(
-                  margin: const EdgeInsets.only(bottom: 12),
-                  decoration: BoxDecoration(
-                    color: Colors.white,
-                    borderRadius: BorderRadius.circular(16),
-                    boxShadow: [
-                      BoxShadow(
-                        color:
-                        Colors.black.withValues(alpha: 0.05),
-                        blurRadius: 10,
-                        offset: const Offset(0, 4),
-                      ),
-                    ],
-                  ),
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Column(
-                      crossAxisAlignment:
-                      CrossAxisAlignment.start,
-                      children: [
-                        Row(
-                          children: [
-                            Container(
-                              width: 46,
-                              height: 46,
-                              decoration: BoxDecoration(
-                                color: movementColor.withValues(
-                                  alpha: 0.10,
-                                ),
-                                borderRadius:
-                                BorderRadius.circular(12),
-                              ),
-                              child: Icon(
-                                _movementIcon(movement.type),
-                                color: movementColor,
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: Column(
-                                crossAxisAlignment:
-                                CrossAxisAlignment.start,
-                                children: [
-                                  Text(
-                                    _movementTypeLabel(
-                                      movement.type,
-                                    ),
-                                    style: const TextStyle(
-                                      fontSize: 17,
-                                      fontWeight: FontWeight.bold,
-                                      color: AppTheme.navy,
-                                    ),
-                                  ),
-                                  const SizedBox(height: 3),
-                                  Text(
-                                    product?.name ??
-                                        'Producto no encontrado',
-                                    style: TextStyle(
-                                      color: Colors.grey.shade600,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                            Container(
-                              padding:
-                              const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 6,
-                              ),
-                              decoration: BoxDecoration(
-                                color: movement.status ==
-                                    MovementStatus.confirmed
-                                    ? Colors.green.withValues(
-                                  alpha: 0.10,
-                                )
-                                    : Colors.orange.withValues(
-                                  alpha: 0.10,
-                                ),
-                                borderRadius:
-                                BorderRadius.circular(20),
-                              ),
-                              child: Text(
-                                _statusLabel(movement.status),
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  fontWeight: FontWeight.bold,
-                                  color: movement.status ==
-                                      MovementStatus.confirmed
-                                      ? Colors.green.shade700
-                                      : Colors.orange.shade700,
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                        const SizedBox(height: 14),
-                        Row(
-                          children: [
-                            const Icon(
-                              Icons.numbers,
-                              size: 18,
-                            ),
-                            const SizedBox(width: 6),
-                            Text(
-                              'Cantidad: ${movement.quantity}',
-                            ),
-                            const SizedBox(width: 16),
-                            if (product != null)
-                              Text(
-                                product.unitCode,
-                                style: TextStyle(
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                          ],
-                        ),
-                        if (movement.notes != null &&
-                            movement.notes!.isNotEmpty) ...[
-                          const SizedBox(height: 8),
-                          Text(
-                            'Observación: ${movement.notes}',
-                            style: TextStyle(
-                              color: Colors.grey.shade700,
-                            ),
-                          ),
-                        ],
-                        if (movement.status ==
-                            MovementStatus.pending &&
-                            canManage) ...[
-                          const SizedBox(height: 12),
-                          SizedBox(
-                            width: double.infinity,
-                            child: OutlinedButton.icon(
-                              onPressed: () =>
-                                  _confirmMovement(movement),
-                              icon: const Icon(
-                                Icons.check_circle_outline,
-                              ),
-                              label: const Text(
-                                'Confirmar movimiento',
-                              ),
-                            ),
-                          ),
-                        ],
-                      ],
-                    ),
-                  ),
-                );
+                //return _buildMovementCard ( movement , product , movementColor , canManage ) ;
               },
             ),
           );
@@ -576,7 +327,346 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
     );
   }
+  //#endregion WIDGETS
+
+
+  //#region WIDGETS IMPLEMENTATIONS
+  FloatingActionButton _newMovementFloatingButton ()
+  {
+    //  + NUEVO MOVIMIENTO
+    return FloatingActionButton.extended (
+        onPressed: _showCreateMovementDialog ,
+        backgroundColor: AppTheme.navy ,
+        foregroundColor: Colors.white ,
+        icon: const Icon ( Icons.add ) ,
+        label: const Text ( 'Nuevo movimiento' )
+    ) ;
+  }
+
+  //  si la snapshot falla, esto es la pantalla de error y el botón de reintentar
+  Center _snapshotErrorBuilder ( AsyncSnapshot < _MovementData > snapshot )
+  {
+    return Center (
+      child: Padding (
+        padding: const EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            const Icon(
+              Icons.error_outline,
+              size: 48,
+              color: Colors.red,
+            ),
+            const SizedBox(height: 12),
+            const Text(
+              'No se pudieron cargar los movimientos.',
+              textAlign: TextAlign.center,
+              style: TextStyle(
+                fontSize: 17,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            const SizedBox(height: 8),
+            Text(
+              '${snapshot.error}',
+              textAlign: TextAlign.center,
+            ),
+            const SizedBox(height: 16),
+            FilledButton(
+              onPressed: _reload,
+              child: const Text('Reintentar'),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  //  si la snapshot está vacía, se muestra esta pantalla con el error
+  Center _snapshotEmptyBuilder ()
+  {
+    return const Center(
+      child: Padding(
+        padding: EdgeInsets.all(24),
+        child: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            Icon(
+              Icons.swap_vert_rounded,
+              size: 64,
+              color: AppTheme.navy,
+            ),
+            SizedBox(height: 16),
+            Text(
+              'No hay movimientos registrados.',
+              style: TextStyle(
+                fontSize: 18,
+                fontWeight: FontWeight.bold,
+              ),
+            ),
+            SizedBox(height: 8),
+            Text(
+              'Los movimientos de inventario aparecerán aquí.',
+              textAlign: TextAlign.center,
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+
+
+  Container _buildMovementCard ( InventoryMovement movement , ProductInfo product , Color movementColor , canManage )
+  {
+    return Container (
+      //  card itself
+      margin: const EdgeInsets.only ( bottom: 12 ) ,
+      decoration: BoxDecoration (
+        color: Colors.white,
+        borderRadius: BorderRadius.circular ( 16 ) ,
+        boxShadow: [
+          BoxShadow (
+            color: Colors.black.withValues ( alpha: 0.05 ) ,
+            blurRadius: 10 ,
+            offset: const Offset ( 0, 4 ) ,
+          ),
+        ],
+      ) ,
+
+      //  children
+      child: Padding (
+        padding: const EdgeInsets.all ( 2 ) ,
+
+        //  column start ---
+        child: Column (
+          crossAxisAlignment: CrossAxisAlignment.start ,
+          children: [
+
+            //  row start ---
+            Row(
+              children: [
+
+
+                //  movement icon
+                Container(
+                  width: 46,
+                  height: 46,
+                  decoration: BoxDecoration(
+                    color: movementColor.withValues(
+                      alpha: 0.10,
+                    ),
+                    borderRadius:
+                    BorderRadius.circular(12),
+                  ),
+                  child: Icon(
+                    _movementIcon(movement.type),
+                    color: movementColor,
+                  ),
+                ),
+
+                //  sized box next to the icon
+                const SizedBox ( width: 12 ) ,
+                Expanded(
+
+                  // column start ---
+                  child: Column(
+                    crossAxisAlignment:
+                    CrossAxisAlignment.start,
+                    children: [
+
+                      //  tipo de movimiento TEXTO
+                      Text(
+                        _movementTypeLabel ( movement.type ) ,
+                        style: const TextStyle (
+                          fontSize: 17 ,
+                          fontWeight: FontWeight.bold,
+                          color: AppTheme.navy,
+                        ) ,
+                      ) ,
+                      const SizedBox(height: 3),
+
+                      //  nombre del producto
+                      Text(
+                        product?.name ?? 'Producto no encontrado' ,
+                        style: TextStyle ( color: Colors.grey.shade600 ) ,
+                      ),
+
+                      //  fecha del registro
+                      Text(
+                        InventoryMovement.GetDateComplete ( movement.createdAt )
+                      ) ,
+                    ],
+                  ),
+                ),
+                Container(
+                  padding:
+                  const EdgeInsets.symmetric(
+                    horizontal: 10,
+                    vertical: 6,
+                  ),
+                  decoration: BoxDecoration(
+                    color: movement.status ==
+                        MovementStatus.confirmed
+                        ? Colors.green.withValues(
+                      alpha: 0.10,
+                    )
+                        : Colors.orange.withValues(
+                      alpha: 0.10,
+                    ),
+                    borderRadius:
+                    BorderRadius.circular(20),
+                  ),
+                  child: Text(
+                    _statusLabel(movement.status),
+                    style: TextStyle(
+                      fontSize: 12,
+                      fontWeight: FontWeight.bold,
+                      color: movement.status ==
+                          MovementStatus.confirmed
+                          ? Colors.green.shade700
+                          : Colors.orange.shade700,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+
+            const SizedBox ( height: 14 ) ,
+            Row (
+              children: [
+                //  # "CANTIDAD: 1.0 KG "
+                const Icon ( Icons.numbers , size: 18 ) , // icono
+                const SizedBox ( width: 6 ) ,
+                Text ( 'Cantidad: ${ movement.quantity }' ) , // cantidad
+                const SizedBox ( width: 16 ) ,
+
+                if ( product != null ) Text ( // KG
+                  product.unitCode ,
+                  style: TextStyle ( color: Colors.grey.shade600 ) ,
+                ),
+              ],
+            ),
+
+            //  Observación: messsage
+            if ( movement.notes != null &&
+                movement.notes!.isNotEmpty )...[
+              const SizedBox ( height: 8 ) ,
+              Text (
+                'Observación: ${ movement.notes }' ,
+                style: TextStyle ( color: Colors.grey.shade700 ) ,
+              ) ,
+            ],
+            if ( movement.status == MovementStatus.pending &&
+                canManage ) ...[
+              const SizedBox ( height: 12 ) ,
+              SizedBox(
+                width: double.infinity,
+                child: OutlinedButton.icon(
+                  onPressed: () =>
+                      _confirmMovement(movement),
+                  icon: const Icon(
+                    Icons.check_circle_outline,
+                  ),
+                  label: const Text(
+                    'Confirmar movimiento',
+                  ),
+                ),
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildDateExpansionTile(
+      String dateStr,
+      List<InventoryMovement> dayMovements,
+      Map<String, ProductInfo> products,
+      bool canManage,
+      ) {
+    return Container(
+      margin: const EdgeInsets.only(bottom: 12),
+      decoration: BoxDecoration(
+        color: Colors.white,
+        borderRadius: BorderRadius.circular(16),
+        boxShadow: [
+          BoxShadow(
+            color: Colors.black.withValues(alpha: 0.05),
+            blurRadius: 10,
+            offset: const Offset(0, 4),
+          ),
+        ],
+      ),
+      child: ClipRRect(
+        borderRadius: BorderRadius.circular(16),
+        child: ExpansionTile(
+          initiallyExpanded: true, // Set to false if you want them collapsed by default
+          tilePadding: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
+          title: Text(
+            dateStr,
+            style: const TextStyle(
+              fontWeight: FontWeight.bold,
+              fontSize: 16,
+              color: AppTheme.navy,
+            ),
+          ),
+          trailing: Container(
+            padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 4),
+            decoration: BoxDecoration(
+              color: AppTheme.navy.withValues(alpha: 0.1),
+              borderRadius: BorderRadius.circular(12),
+            ),
+            child: Text(
+              '${dayMovements.length}',
+              style: const TextStyle(
+                fontWeight: FontWeight.bold,
+                color: AppTheme.navy,
+              ),
+            ),
+          ),
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 0, 16, 16),
+              child: Column(
+                children: dayMovements.map((movement) {
+                  final product = products[movement.productId]!;
+                  final movementColor = _movementColor(movement.type);
+
+                  // Reusing your existing card builder, but removing its outer margin
+                  // so it nests cleanly inside the ExpansionTile.
+                  return Padding(
+                    padding: const EdgeInsets.only(top: 12),
+                    child: _buildMovementCard(movement, product, movementColor, canManage),
+                  );
+                }).toList(),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+  //#endregion
+
 }
+
+
+
+
+Map < String , List < InventoryMovement > > _groupMovementsByDate ( List < InventoryMovement > movementsList ) {
+  final output = < String , List < InventoryMovement > > {} ;
+
+  for ( final currentMovementSeen in movementsList )
+  {
+    final dateString = InventoryMovement.GetDateDay ( currentMovementSeen.createdAt ) ;
+    output.putIfAbsent ( dateString, () => [] ).add ( currentMovementSeen ) ;
+  }
+
+  return output;
+}
+
 
 // ============================================================
 // RESULTADO DEL FORMULARIO
@@ -603,8 +693,8 @@ class _CreateMovementResult {
 // ============================================================
 
 class _CreateMovementDialog extends StatefulWidget {
-  final List<_OrganizationInfo> organizations;
-  final List<_ProductInfo> products;
+  final List<OrganizationInfo> organizations;
+  final List<ProductInfo> products;
   final bool isSysadmin;
   final String? defaultOrganizationId;
 
@@ -840,7 +930,40 @@ class _CreateMovementDialogState
       ],
     );
   }
+
+
+
+
+
+
+
+
+
+
+
 }
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 
 // ============================================================
 // DATOS
@@ -848,7 +971,7 @@ class _CreateMovementDialogState
 
 class _MovementData {
   final List<InventoryMovement> movements;
-  final Map<String, _ProductInfo> products;
+  final Map<String, ProductInfo> products;
 
   const _MovementData({
     required this.movements,
@@ -856,13 +979,13 @@ class _MovementData {
   });
 }
 
-class _ProductInfo {
+class ProductInfo {
   final String id;
   final String sku;
   final String name;
   final String unitCode;
 
-  const _ProductInfo({
+  const ProductInfo({
     required this.id,
     required this.sku,
     required this.name,
@@ -871,25 +994,25 @@ class _ProductInfo {
 
   @override
   bool operator ==(Object other) {
-    return other is _ProductInfo && other.id == id;
+    return other is ProductInfo && other.id == id;
   }
 
   @override
   int get hashCode => id.hashCode;
 }
 
-class _OrganizationInfo {
+class OrganizationInfo {
   final String id;
   final String name;
 
-  const _OrganizationInfo({
+  const OrganizationInfo({
     required this.id,
     required this.name,
   });
 
   @override
   bool operator ==(Object other) {
-    return other is _OrganizationInfo && other.id == id;
+    return other is OrganizationInfo && other.id == id;
   }
 
   @override

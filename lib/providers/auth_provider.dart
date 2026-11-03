@@ -5,25 +5,27 @@ import '../services/auth_service.dart';
 import '../services/profile_service.dart';
 
 class AuthProvider extends ChangeNotifier {
+  //  services
   final AuthService authService;
   final ProfileService profileService;
 
+  //  state variables
   AppProfile? _profile;
   bool _isLoading = false;
   String? _error;
 
-  AuthProvider({
+  //  CONSTRUCTOR --------
+  AuthProvider ( {
     required this.authService,
     required this.profileService,
   });
 
-  AppProfile? get profile => _profile;
+  //  getters
+  AppProfile? get profile => _profile ;
+  bool get isLoading => _isLoading ;
+  String? get error => _error ;
+  bool get isAuthenticated => _profile != null ;
 
-  bool get isLoading => _isLoading;
-
-  String? get error => _error;
-
-  bool get isAuthenticated => _profile != null;
 
   Future<bool> signIn({
     required String email,

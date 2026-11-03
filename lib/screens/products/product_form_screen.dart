@@ -83,8 +83,14 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
       _organizationId = widget.readingProduct!.organizationId ;
       _categoryId = widget.readingProduct!.categoryId ;
       _unitCode = widget.readingProduct!.unitCode ;
-      _barcodeController.text = widget.readingProduct!.barcode.toString() ;
+      _barcodeController.text = widget.readingProduct!.barcode ?? '' ;
       _skuController.text = widget.readingProduct!.sku ;
+
+      // valores de campos personalizados guardados en el producto
+      _customValues.addAll ( widget.readingProduct!.customFields ) ;
+
+      // el SKU de un producto existente no debe regenerarse al tocar un campo
+      _skuManuallyEdited = true ;
 
       //  obtener imagen desde supabase
       GetImageFromSupabase () ;
@@ -123,7 +129,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
       setState(() {
         _organizations = active;
-        if (active.isNotEmpty) {
+        if (active.isNotEmpty &&
+            !active.any((o) => o.id == _organizationId)) {
           _organizationId = active.first.id;
         }
       });
@@ -158,8 +165,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     final extraValues = <String>[];
 
-    for (final field
-    in context.read<ProductsProvider>().activeFieldsFor(organizationId)) {
+    for (final field in context
+        .read<ProductsProvider>()
+        .activeFieldsFor(organizationId, categoryId: categoryId)) {
       if (!field.includeInSku) continue;
 
       final value = _customValues[field.key];
@@ -228,7 +236,7 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         _categoryId == null ||
         _unitCode == null) {
       _showMessage(
-        'Completa nombre, categoría y unidad para generar el SKU.',
+        'Completa nombre y categoría para generar el SKU.',
       );
       return;
     }
@@ -318,6 +326,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     if (organizationId == null) {
       _showMessage('Selecciona una organización.');
+      return;
+    }
+
+    if (_unitCode == null) {
+      _showMessage('No hay unidades configuradas.');
       return;
     }
 
@@ -428,8 +441,9 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   Map<String, String> _collectCustomFields(String organizationId) {
     final result = <String, String>{};
 
-    for (final field
-    in context.read<ProductsProvider>().activeFieldsFor(organizationId)) {
+    for (final field in context
+        .read<ProductsProvider>()
+        .activeFieldsFor(organizationId, categoryId: _categoryId)) {
       final value = _customValues[field.key];
 
       if (value != null && value.isNotEmpty) {
@@ -443,7 +457,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   List<Widget> _buildCustomFields(ProductsProvider provider) {
     final widgets = <Widget>[];
 
-    for (final field in provider.activeFieldsFor(_organizationId)) {
+    for (final field
+    in provider.activeFieldsFor(_organizationId, categoryId: _categoryId)) {
       final options = field.options.where((o) => o.isActive).toList();
 
       String? helper;
@@ -453,10 +468,15 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         helper = 'Forma parte del SKU';
       }
 
+      final current = _customValues[field.key];
+      final missingCurrent = current != null &&
+          current.isNotEmpty &&
+          !options.any((o) => o.value == current);
+
       widgets.add(
         DropdownButtonFormField<String?>(
           key: ValueKey('field-${field.id}'),
-          initialValue: _customValues[field.key],
+          initialValue: current,
           isExpanded: true,
           decoration: InputDecoration(
             labelText: field.isRequired ? '${field.label} *' : field.label,
@@ -468,6 +488,11 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
               const DropdownMenuItem<String?>(
                 value: null,
                 child: Text('Ninguno'),
+              ),
+            if (missingCurrent)
+              DropdownMenuItem<String?>(
+                value: current,
+                child: Text('$current (inactiva)'),
               ),
             ...options.map(
                   (o) => DropdownMenuItem<String?>(
@@ -634,40 +659,46 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   onChanged: _saving
                       ? null
                       : (value) {
-                    setState(() => _categoryId = value);
+                    setState(() {
+                      _categoryId = value;
+                      // Los campos personalizados dependen de la categoría.
+                      _customValues.clear();
+                    });
                     _scheduleGenerate(immediate: true);
                   },
                   validator: (v) =>
                   v == null ? 'Selecciona una categoría' : null,
                 ),
 
-                const SizedBox(height: 16),
-
-                // UNIDAD
-                DropdownButtonFormField<String>(
-                  initialValue: _unitCode,
-                  isExpanded: true,
-                  decoration: const InputDecoration(
-                    labelText: 'Unidad principal',
-                    prefixIcon: Icon(Icons.straighten),
-                  ),
-                  items: provider.units
-                      .map(
-                        (ProductUnit u) => DropdownMenuItem<String>(
-                      value: u.code,
-                      child: Text(u.name),
+                // UNIDAD (solo al ver un producto existente; al crear se usa
+                // la unidad por defecto)
+                if (_onEditMode) ...[
+                  const SizedBox(height: 16),
+                  DropdownButtonFormField<String>(
+                    initialValue: _unitCode,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Unidad principal',
+                      prefixIcon: Icon(Icons.straighten),
                     ),
-                  )
-                      .toList(),
-                  onChanged: _saving
-                      ? null
-                      : (value) {
-                    setState(() => _unitCode = value);
-                    _scheduleGenerate(immediate: true);
-                  },
-                  validator: (v) =>
-                  v == null ? 'Selecciona una unidad' : null,
-                ),
+                    items: provider.units
+                        .map(
+                          (ProductUnit u) => DropdownMenuItem<String>(
+                        value: u.code,
+                        child: Text(u.name),
+                      ),
+                    )
+                        .toList(),
+                    onChanged: _saving
+                        ? null
+                        : (value) {
+                      setState(() => _unitCode = value);
+                      _scheduleGenerate(immediate: true);
+                    },
+                    validator: (v) =>
+                    v == null ? 'Selecciona una unidad' : null,
+                  ),
+                ],
 
                 const SizedBox(height: 16),
 
@@ -708,8 +739,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                   ),
                   validator: (value) {
                     if (value == null || value.trim().isEmpty) {
-                      return 'Ingresa el SKU o completa nombre, '
-                          'categoría y unidad';
+                      return 'Ingresa el SKU o completa nombre y '
+                          'categoría';
                     }
                     return null;
                   },

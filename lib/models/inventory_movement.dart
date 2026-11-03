@@ -85,4 +85,35 @@ class InventoryMovement {
         );
     }
   }
+
+  static String GetDateComplete ( DateTime createAt )
+  {
+    final int weekday = createAt.weekday ;
+    final int month = createAt.month ;
+    final int dayNumber = createAt.day ;
+    final int hour = createAt.hour ;
+    final int minute = createAt.minute ;
+    final int year = createAt.year ;
+
+    List < String > weekdayNames = [ "Lun" , "Mar" , "Mie" , "Jue" , "Vie" , "Sab" , "Dom" ] ;
+    List < String > monthNames = [ "Ene" , "Feb" , "Mar" , "Abr" , "May" , "Jun" , "Jul" , "Ago" , "Sep" , "Oct" , "Nov" , "Dic" ] ;
+
+    //  20:50 | Lun 24 May 2026
+    return '${ hour }:${ minute } | ${ weekdayNames [ weekday - 1 ] } ${ dayNumber } ${ monthNames [ month - 1 ] } ${ year }' ;
+  }
+
+  static String GetDateDay ( DateTime createAt )
+  {
+    final int weekday = createAt.weekday ;
+    final int month = createAt.month ;
+    final int dayNumber = createAt.day ;
+    final int year = createAt.year ;
+
+    List < String > weekdayNames = [ "Lunes" , "Martes" , "Miércoles" , "Jueves" , "Viernes" , "Sábado" , "Domingo" ] ;
+    List < String > monthNames = [ "Enero" , "Febrero" , "Marzo" , "Abril" , "Mayo" , "Junio" , "Julio" , "Agosto" ,
+      "Sepiembre" , "Octubre" , "Noviembre" , "Diciembre" ] ;
+
+    //  Lunes 24 de Mayo, 2026
+    return '${ weekdayNames [ weekday - 1 ] } ${ dayNumber } de ${ monthNames [ month - 1 ] }, ${ year }' ;
+  }
 }
