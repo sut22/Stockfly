@@ -8,6 +8,7 @@ import '../../screens/organizations/organizations_screen.dart';
 import '../users/users_screen.dart';
 import '../movements/movements_screen.dart';
 import '../products/products_screen.dart';
+import '../purchase_orders/purchase_orders_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -142,6 +143,21 @@ class HomeScreen extends StatelessWidget {
                       context,
                       MaterialPageRoute(
                         builder: (_) => const OrganizationsScreen(),
+                      ),
+                    );
+                  },
+                ),
+
+              if (isSysadmin || isJefePlanta || isAlmacenero)
+                _MenuCard(
+                  icon: Icons.receipt_long_outlined,
+                  title: 'Órdenes de compra',
+                  subtitle: 'Registrar y recibir órdenes de compra',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const PurchaseOrdersScreen(),
                       ),
                     );
                   },
