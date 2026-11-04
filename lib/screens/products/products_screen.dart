@@ -10,6 +10,8 @@ import 'categories_screen.dart';
 import 'custom_fields_screen.dart';
 import 'product_form_screen.dart';
 import 'variants_form_screen.dart';
+import '../../models/organization.dart';
+import '../../services/organization_service.dart';
 
 class ProductsScreen extends StatefulWidget {
   const ProductsScreen({super.key});
@@ -21,11 +23,14 @@ class ProductsScreen extends StatefulWidget {
 class _ProductsScreenState extends State<ProductsScreen> {
   final _searchController = TextEditingController();
   String _query = '';
-
+  String? _selectedCategoryId;
+  String? _selectedOrganizationId;
+  late Future<List<Organization>> _organizationsFuture;
   @override
   void initState() {
     super.initState();
-
+    _organizationsFuture =
+        context.read<OrganizationService>().listOrganizations();
     WidgetsBinding.instance.addPostFrameCallback((_) {
       if (!mounted) return;
       context.read<ProductsProvider>().loadAll();
@@ -88,13 +93,26 @@ class _ProductsScreenState extends State<ProductsScreen> {
     final canManage = profile?.role == AppRole.sysadmin ||
         profile?.role == AppRole.jefePlanta;
 
+    final organizationProducts = provider.products.where((p) {
+      return _selectedOrganizationId == null ||
+          p.organizationId == _selectedOrganizationId;
+    }).toList();
+
     final q = _query.trim().toLowerCase();
-    final filtered = provider.products.where((p) {
-      if (q.isEmpty) return true;
-      return p.name.toLowerCase().contains(q) ||
+
+    final filtered = organizationProducts.where((p) {
+      final matchesCategory = _selectedCategoryId == null ||
+          p.categoryId == _selectedCategoryId;
+
+      final matchesSearch = q.isEmpty ||
+          p.name.toLowerCase().contains(q) ||
           p.sku.toLowerCase().contains(q) ||
           (p.barcode ?? '').toLowerCase().contains(q) ||
-          p.customFields.values.any((v) => v.toLowerCase().contains(q));
+          p.customFields.values.any(
+                (v) => v.toLowerCase().contains(q),
+          );
+
+      return matchesCategory && matchesSearch;
     }).toList();
 
     return Scaffold(
@@ -146,6 +164,59 @@ class _ProductsScreenState extends State<ProductsScreen> {
           : null,
       body: Column(
         children: [
+          if (profile?.role == AppRole.sysadmin)
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+              child: FutureBuilder<List<Organization>>(
+                future: _organizationsFuture,
+                builder: (context, snapshot) {
+                  if (snapshot.hasError) {
+                    return Text(
+                      'Error al cargar organizaciones: ${snapshot.error}',
+                    );
+                  }
+
+                  if (!snapshot.hasData) {
+                    return const LinearProgressIndicator();
+                  }
+
+                  final organizations = snapshot.data!;
+
+                  return DropdownButtonFormField<String>(
+                    key: ValueKey(_selectedOrganizationId),
+                    initialValue: _selectedOrganizationId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Organización',
+                      prefixIcon: Icon(Icons.business_outlined),
+                      border: OutlineInputBorder(),
+                    ),
+                    items: [
+                      const DropdownMenuItem<String>(
+                        value: 'all',
+                        child: Text('Todas las organizaciones'),
+                      ),
+                      ...organizations.map(
+                            (organization) => DropdownMenuItem<String>(
+                          value: organization.id,
+                          child: Text(
+                            organization.name,
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                      ),
+                    ],
+                    onChanged: (value) {
+                      setState(() {
+                        _selectedOrganizationId =
+                        value == 'all' ? null : value;
+                        _selectedCategoryId = null;
+                      });
+                    },
+                  );
+                },
+              ),
+            ),
           Padding(
             padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
             child: TextField(
@@ -165,7 +236,49 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ),
               ),
             ),
+
           ),
+          SizedBox(
+            height: 48,
+            child: ListView(
+              scrollDirection: Axis.horizontal,
+              padding: const EdgeInsets.symmetric(horizontal: 16),
+              children: [
+                Padding(
+                  padding: const EdgeInsets.only(right: 8),
+                  child: ChoiceChip(
+                    label: Text('Todas (${organizationProducts.length})'),
+                    selected: _selectedCategoryId == null,
+                    onSelected: (_) {
+                      setState(() => _selectedCategoryId = null);
+                    },
+                  ),
+                ),
+                for (final category in provider.categories)
+                  if (organizationProducts.any(
+                        (p) => p.categoryId == category.id,
+                  ))
+                    Padding(
+                      padding: const EdgeInsets.only(right: 8),
+                      child: ChoiceChip(
+                        label: Text(
+                          '${category.name} '
+                              '(${organizationProducts.where(
+                                (p) => p.categoryId == category.id,
+                          ).length})',
+                        ),
+                        selected: _selectedCategoryId == category.id,
+                        onSelected: (_) {
+                          setState(() {
+                            _selectedCategoryId = category.id;
+                          });
+                        },
+                      ),
+                    ),
+              ],
+            ),
+          ),
+          const SizedBox(height: 8),
           Expanded(child: _buildBody(provider, filtered)),
         ],
       ),

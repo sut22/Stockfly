@@ -30,9 +30,10 @@ class UserImagesService
       await _client.storage.from ( 'ProductPhotos' ).uploadBinary (
         filePath ,
         compressedBytes ,
-        fileOptions: const FileOptions (
-          contentType: 'image/jpeg' ,
-        ) ,
+        fileOptions: const FileOptions(
+          contentType: 'image/jpeg',
+          upsert: true,
+        ),
       ) ;
     }
     catch ( error )

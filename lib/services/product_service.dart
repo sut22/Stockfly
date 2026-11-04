@@ -10,9 +10,41 @@ class ProductService {
   // LECTURA
 
   Future<List<Product>> listProducts() async {
+    final userId = _client.auth.currentUser?.id;
+
+    if (userId == null) {
+      throw Exception('Debes iniciar sesión.');
+    }
+
+    final profile = await _client
+        .from('profiles')
+        .select('organization_id, role')
+        .eq('id', userId)
+        .single();
+
+    final organizationId = profile['organization_id'] as String?;
+    final role = profile['role'] as String?;
+
+    if (role == 'sysadmin') {
+      final data = await _client
+          .from('products')
+          .select()
+          .eq('is_active', true)
+          .order('name');
+
+      return data
+          .map<Product>((item) => Product.fromMap(item))
+          .toList();
+    }
+
+    if (organizationId == null) {
+      throw Exception('El usuario no tiene organización asignada.');
+    }
+
     final data = await _client
         .from('products')
         .select()
+        .eq('organization_id', organizationId)
         .eq('is_active', true)
         .order('name');
 
@@ -183,6 +215,33 @@ class ProductService {
       'is_active': true,
       'photo_path': photoPath ,
     });
+  }
+
+  /// Actualiza un producto existente por su ID, sin insertar otra fila.
+  Future<void> updateProduct({
+    required String id,
+    required String organizationId,
+    required String sku,
+    required String name,
+    required String categoryId,
+    required String unitCode,
+    String? barcode,
+    Map<String, String> customFields = const {},
+  }) async {
+    final cleanBarcode = barcode?.trim();
+
+    await _client.from('products').update({
+      'organization_id': organizationId,
+      'sku': sku.trim().toUpperCase(),
+      'name': name.trim(),
+      'barcode': (cleanBarcode == null || cleanBarcode.isEmpty)
+          ? null
+          : cleanBarcode,
+      'category_id': categoryId,
+      'unit_code': unitCode,
+      'custom_fields': customFields,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    }).eq('id', id);
   }
 
   // CATEGORÍAS

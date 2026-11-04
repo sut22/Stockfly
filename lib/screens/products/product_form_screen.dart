@@ -77,6 +77,8 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     // AL PULSAR EL PRODUCTO DESDE LA LISTA, la pantalla ya asisgna los valores del Product
     if ( _onEditMode )
     {
+      // En edición conservamos el SKU del producto existente.
+      _skuManuallyEdited = true;
       _nameController.text = widget.readingProduct!.name ;
       _organizationId = widget.readingProduct!.organizationId ;
       _categoryId = widget.readingProduct!.categoryId ;
@@ -339,15 +341,32 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
     while (true) {
       try {
-        await context.read<ProductsProvider>().createProduct(
-          organizationId: organizationId,
-          sku: _skuController.text,
-          name: _nameController.text,
-          categoryId: _categoryId!,
-          unitCode: _unitCode!,
-          customFields: _collectCustomFields(organizationId),
-          barcode: _barcodeController.text,
-        );
+        final productsProvider = context.read<ProductsProvider>();
+        final customFields = _collectCustomFields(organizationId);
+
+        if (_onEditMode) {
+          // Actualiza la fila existente; no crea un producto duplicado.
+          await productsProvider.updateProduct(
+            id: widget.readingProduct!.id,
+            organizationId: organizationId,
+            sku: _skuController.text,
+            name: _nameController.text,
+            categoryId: _categoryId!,
+            unitCode: _unitCode!,
+            customFields: customFields,
+            barcode: _barcodeController.text,
+          );
+        } else {
+          await productsProvider.createProduct(
+            organizationId: organizationId,
+            sku: _skuController.text,
+            name: _nameController.text,
+            categoryId: _categoryId!,
+            unitCode: _unitCode!,
+            customFields: customFields,
+            barcode: _barcodeController.text,
+          );
+        }
 
         //  subir foto a supabase
         if ( _productImage != null )
@@ -757,7 +776,10 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                           MaterialPageRoute ( builder: (_) => PhotoAttachmentScreen () )
                       ) ;
 
-                      setState ( () { _productImage = imageFromAttachmentScreen ; } ) ;
+                      if (!mounted) return;
+                      setState(() {
+                        _productImage = imageFromAttachmentScreen;
+                      });
                     } ,
 
                     style: ElevatedButton.styleFrom(
