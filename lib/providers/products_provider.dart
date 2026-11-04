@@ -179,6 +179,11 @@ class ProductsProvider extends ChangeNotifier {
     await loadAll();
   }
 
+  Future<void> deleteProducts(List<String> ids) async {
+    await service.deleteProducts(ids);
+    await loadAll();
+  }
+
   // VARIANTES - HU-15
 
   /// Crea el grupo y todas sus variantes en una sola transacción.
