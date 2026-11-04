@@ -14,6 +14,8 @@ import '../warehouse_movements/warehouse_movements_screen.dart';
 import '../../services/inventory_summary_service.dart';
 import '../../services/my_warehouse_service.dart';
 import '../../services/admin_warehouse_service.dart';
+import '../../models/business_partner.dart';
+import '../partners/partners_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -552,7 +554,24 @@ class _HomeScreenState extends State<HomeScreen> {
                   subtitle: 'Administrar clientes corporativos',
                   onTap: () => _openAndRefresh(const OrganizationsScreen()),
                 ),
-
+              if (isSysadmin || isJefePlanta)
+                _MenuCard(
+                  icon: Icons.local_shipping_outlined,
+                  title: 'Proveedores',
+                  subtitle: 'Registrar y consultar proveedores',
+                  onTap: () => _openAndRefresh(
+                    const PartnersScreen(type: PartnerType.supplier),
+                  ),
+                ),
+              if (isSysadmin || isJefePlanta)
+                _MenuCard(
+                  icon: Icons.storefront_outlined,
+                  title: 'Clientes',
+                  subtitle: 'Registrar y consultar clientes',
+                  onTap: () => _openAndRefresh(
+                    const PartnersScreen(type: PartnerType.customer),
+                  ),
+                ),
               if (isSysadmin || isJefePlanta || isAlmacenero)
                 _MenuCard(
                   icon: Icons.receipt_long_outlined,

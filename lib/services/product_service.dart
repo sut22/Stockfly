@@ -93,6 +93,25 @@ class ProductService {
 
   // PRODUCTOS
 
+  Future<void> deleteProducts(List<String> ids) async {
+    if (ids.isEmpty) return;
+
+    final updated = await _client
+        .from('products')
+        .update({
+      'is_active': false,
+      'updated_at': DateTime.now().toUtc().toIso8601String(),
+    })
+        .inFilter('id', ids)
+        .select('id');
+
+    // Si la RLS bloquea el UPDATE, Supabase no da error: simplemente no
+    // actualiza filas. Lo detectamos aquí.
+    if (updated.length != ids.length) {
+      throw Exception('No se pudieron eliminar todos los productos (permisos).');
+    }
+  }
+
   // VARIANTES
 
   /// SKUs existentes de la organización que empiezan con alguno de los

@@ -16,6 +16,7 @@ import '../../providers/products_provider.dart';
 import '../../services/organization_service.dart';
 import '../../services/product_service.dart';
 import 'barcode_scanner_screen.dart';
+import 'delete_products_dialog.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? readingProduct ; // argumento opcional, si no es null, se entra en modo edicion
@@ -56,6 +57,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
   final Map<String, String?> _customValues = {};
 
   XFile? _productImage ;
+
+  /// Solo sysadmin y jefe de planta pueden eliminar, y solo en modo edición.
+  bool get _canDelete {
+    if (!_onEditMode) return false;
+    final role = context.read<AuthProvider>().profile?.role;
+    return role == AppRole.sysadmin || role == AppRole.jefePlanta;
+  }
 
   @override
   void initState () {
@@ -316,6 +324,30 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     }
   }
 
+  // ELIMINAR
+
+  Future<void> _delete() async {
+    final product = widget.readingProduct!;
+
+    final ok = await showDeleteProductsDialog(context, [product.name]);
+    if (!ok || !mounted) return;
+
+    setState(() => _saving = true);
+
+    try {
+      await context.read<ProductsProvider>().deleteProducts([product.id]);
+
+      if (!mounted) return;
+
+      _showMessage('Producto eliminado.');
+      Navigator.pop(context, false); // false: no es "creado"
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _saving = false);
+      _showMessage('No se pudo eliminar el producto: $e');
+    }
+  }
+
   // GUARDAR
 
   Future<void> _save() async {
@@ -550,12 +582,20 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
-        title: const Text(
-          'Nuevo producto',
-          style: TextStyle(fontWeight: FontWeight.bold),
+        title: Text(
+          _onEditMode ? 'Editar producto' : 'Nuevo producto',
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
+        actions: [
+          if (_canDelete)
+            IconButton(
+              tooltip: 'Eliminar producto',
+              icon: const Icon(Icons.delete_outline),
+              onPressed: _saving ? null : _delete,
+            ),
+        ],
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -847,6 +887,26 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
                     ),
                   ),
                 ),
+
+                //  ELIMINAR PRODUCTO (solo modo edición)
+                if (_canDelete) ...[
+                  const SizedBox(height: 12),
+                  SizedBox(
+                    height: 52,
+                    child: OutlinedButton.icon(
+                      onPressed: _saving ? null : _delete,
+                      icon: const Icon(Icons.delete_outline),
+                      label: const Text('Eliminar producto'),
+                      style: OutlinedButton.styleFrom(
+                        foregroundColor: AppTheme.red,
+                        side: const BorderSide(color: AppTheme.red),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                    ),
+                  ),
+                ],
               ],
             ),
           ),

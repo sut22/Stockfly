@@ -8,8 +8,10 @@ import '../../providers/auth_provider.dart';
 import '../../providers/products_provider.dart';
 import 'categories_screen.dart';
 import 'custom_fields_screen.dart';
+import 'delete_products_dialog.dart';
 import 'product_form_screen.dart';
 import 'variants_form_screen.dart';
+import 'label_printing_screen.dart';
 import '../../models/organization.dart';
 import '../../services/organization_service.dart';
 
@@ -26,6 +28,11 @@ class _ProductsScreenState extends State<ProductsScreen> {
   String? _selectedCategoryId;
   String? _selectedOrganizationId;
   late Future<List<Organization>> _organizationsFuture;
+
+  /// IDs de los productos seleccionados (selección múltiple).
+  final Set<String> _selectedIds = {};
+  bool get _selecting => _selectedIds.isNotEmpty;
+
   @override
   void initState() {
     super.initState();
@@ -84,12 +91,102 @@ class _ProductsScreenState extends State<ProductsScreen> {
     }
   }
 
+  // ---------------------------------------------------------------------
+  // SELECCIÓN MÚLTIPLE Y BORRADO
+  // ---------------------------------------------------------------------
+
+  void _toggleSelected(String id) {
+    setState(() {
+      if (!_selectedIds.remove(id)) _selectedIds.add(id);
+    });
+  }
+
+  Future<void> _deleteSelected() async {
+    final provider = context.read<ProductsProvider>();
+    final selected =
+    provider.products.where((p) => _selectedIds.contains(p.id)).toList();
+
+    if (selected.isEmpty) return;
+
+    final ok = await showDeleteProductsDialog(
+      context,
+      selected.map((p) => p.name).toList(),
+    );
+
+    if (!ok || !mounted) return;
+
+    try {
+      await provider.deleteProducts(selected.map((p) => p.id).toList());
+
+      if (!mounted) return;
+
+      setState(_selectedIds.clear);
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            selected.length == 1
+                ? 'Producto eliminado.'
+                : '${selected.length} productos eliminados.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('No se pudo eliminar: $e')),
+      );
+    }
+  }
+
+  AppBar _selectionAppBar(List<Product> visible) {
+    final allSelected = visible.isNotEmpty &&
+        visible.every((p) => _selectedIds.contains(p.id));
+
+    return AppBar(
+      backgroundColor: AppTheme.navy,
+      foregroundColor: Colors.white,
+      leading: IconButton(
+        tooltip: 'Cancelar selección',
+        icon: const Icon(Icons.close),
+        onPressed: () => setState(_selectedIds.clear),
+      ),
+      title: Text(
+        '${_selectedIds.length} seleccionado(s)',
+        style: const TextStyle(fontWeight: FontWeight.bold),
+      ),
+      actions: [
+        IconButton(
+          tooltip: allSelected ? 'Quitar selección' : 'Seleccionar todos',
+          icon: Icon(allSelected ? Icons.deselect : Icons.select_all),
+          onPressed: () => setState(() {
+            if (allSelected) {
+              _selectedIds.clear();
+            } else {
+              _selectedIds.addAll(visible.map((p) => p.id));
+            }
+          }),
+        ),
+        IconButton(
+          tooltip: 'Eliminar',
+          icon: const Icon(Icons.delete_outline),
+          onPressed: _deleteSelected,
+        ),
+      ],
+    );
+  }
+
+  // ---------------------------------------------------------------------
+  // UI
+  // ---------------------------------------------------------------------
+
   @override
   Widget build(BuildContext context) {
     final provider = context.watch<ProductsProvider>();
     final profile = context.watch<AuthProvider>().profile;
 
-    // El almacenero NO puede crear productos por ahora.
+    // El almacenero NO puede crear ni eliminar productos por ahora.
     final canManage = profile?.role == AppRole.sysadmin ||
         profile?.role == AppRole.jefePlanta;
 
@@ -115,177 +212,203 @@ class _ProductsScreenState extends State<ProductsScreen> {
       return matchesCategory && matchesSearch;
     }).toList();
 
-    return Scaffold(
-      backgroundColor: Colors.grey.shade100,
-      appBar: AppBar(
-        title: const Text(
-          'Productos',
-          style: TextStyle(fontWeight: FontWeight.bold),
-        ),
-        backgroundColor: AppTheme.navy,
-        foregroundColor: Colors.white,
-        actions: [
-          if (canManage)
-            IconButton(
-              tooltip: 'Campos personalizados',
-              icon: const Icon(Icons.tune),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const CustomFieldsScreen(),
-                  ),
-                );
-              },
-            ),
-          if (canManage)
-            IconButton(
-              tooltip: 'Categorías',
-              icon: const Icon(Icons.category_outlined),
-              onPressed: () {
-                Navigator.push(
-                  context,
-                  MaterialPageRoute(
-                    builder: (_) => const CategoriesScreen(),
-                  ),
-                );
-              },
-            ),
-        ],
-      ),
-      floatingActionButton: canManage
-          ? FloatingActionButton.extended(
-        backgroundColor: AppTheme.green,
-        foregroundColor: Colors.white,
-        onPressed: _openForm,
-        icon: const Icon(Icons.add),
-        label: const Text('Nuevo producto'),
-      )
-          : null,
-      body: Column(
-        children: [
-          if (profile?.role == AppRole.sysadmin)
-            Padding(
-              padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
-              child: FutureBuilder<List<Organization>>(
-                future: _organizationsFuture,
-                builder: (context, snapshot) {
-                  if (snapshot.hasError) {
-                    return Text(
-                      'Error al cargar organizaciones: ${snapshot.error}',
-                    );
-                  }
-
-                  if (!snapshot.hasData) {
-                    return const LinearProgressIndicator();
-                  }
-
-                  final organizations = snapshot.data!;
-
-                  return DropdownButtonFormField<String>(
-                    key: ValueKey(_selectedOrganizationId),
-                    initialValue: _selectedOrganizationId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Organización',
-                      prefixIcon: Icon(Icons.business_outlined),
-                      border: OutlineInputBorder(),
+    // "Atrás" cierra primero el modo selección.
+    return PopScope(
+      canPop: !_selecting,
+      onPopInvokedWithResult: (didPop, _) {
+        if (!didPop) setState(_selectedIds.clear);
+      },
+      child: Scaffold(
+        backgroundColor: Colors.grey.shade100,
+        appBar: _selecting
+            ? _selectionAppBar(filtered)
+            : AppBar(
+          title: const Text(
+            'Productos',
+            style: TextStyle(fontWeight: FontWeight.bold),
+          ),
+          backgroundColor: AppTheme.navy,
+          foregroundColor: Colors.white,
+          actions: [
+            if (canManage)
+              IconButton(
+                tooltip: 'Imprimir etiquetas',
+                icon: const Icon(Icons.print_outlined),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const LabelPrintingScreen(),
                     ),
-                    items: [
-                      const DropdownMenuItem<String>(
-                        value: 'all',
-                        child: Text('Todas las organizaciones'),
-                      ),
-                      ...organizations.map(
-                            (organization) => DropdownMenuItem<String>(
-                          value: organization.id,
-                          child: Text(
-                            organization.name,
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                    ],
-                    onChanged: (value) {
-                      setState(() {
-                        _selectedOrganizationId =
-                        value == 'all' ? null : value;
-                        _selectedCategoryId = null;
-                      });
-                    },
                   );
                 },
               ),
-            ),
-          Padding(
-            padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
-            child: TextField(
-              controller: _searchController,
-              onChanged: (v) => setState(() => _query = v),
-              decoration: InputDecoration(
-                hintText: 'Buscar por nombre, SKU o código de barras',
-                prefixIcon: const Icon(Icons.search),
-                suffixIcon: _query.isEmpty
-                    ? null
-                    : IconButton(
-                  icon: const Icon(Icons.clear),
-                  onPressed: () {
-                    _searchController.clear();
-                    setState(() => _query = '');
+            if (canManage)
+              IconButton(
+                tooltip: 'Campos personalizados',
+                icon: const Icon(Icons.tune),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CustomFieldsScreen(),
+                    ),
+                  );
+                },
+              ),
+            if (canManage)
+              IconButton(
+                tooltip: 'Categorías',
+                icon: const Icon(Icons.category_outlined),
+                onPressed: () {
+                  Navigator.push(
+                    context,
+                    MaterialPageRoute(
+                      builder: (_) => const CategoriesScreen(),
+                    ),
+                  );
+                },
+              ),
+          ],
+        ),
+        floatingActionButton: canManage && !_selecting
+            ? FloatingActionButton.extended(
+          backgroundColor: AppTheme.green,
+          foregroundColor: Colors.white,
+          onPressed: _openForm,
+          icon: const Icon(Icons.add),
+          label: const Text('Nuevo producto'),
+        )
+            : null,
+        body: Column(
+          children: [
+            if (profile?.role == AppRole.sysadmin)
+              Padding(
+                padding: const EdgeInsets.fromLTRB(16, 16, 16, 0),
+                child: FutureBuilder<List<Organization>>(
+                  future: _organizationsFuture,
+                  builder: (context, snapshot) {
+                    if (snapshot.hasError) {
+                      return Text(
+                        'Error al cargar organizaciones: ${snapshot.error}',
+                      );
+                    }
+
+                    if (!snapshot.hasData) {
+                      return const LinearProgressIndicator();
+                    }
+
+                    final organizations = snapshot.data!;
+
+                    return DropdownButtonFormField<String>(
+                      key: ValueKey(_selectedOrganizationId),
+                      initialValue: _selectedOrganizationId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Organización',
+                        prefixIcon: Icon(Icons.business_outlined),
+                        border: OutlineInputBorder(),
+                      ),
+                      items: [
+                        const DropdownMenuItem<String>(
+                          value: 'all',
+                          child: Text('Todas las organizaciones'),
+                        ),
+                        ...organizations.map(
+                              (organization) => DropdownMenuItem<String>(
+                            value: organization.id,
+                            child: Text(
+                              organization.name,
+                              overflow: TextOverflow.ellipsis,
+                            ),
+                          ),
+                        ),
+                      ],
+                      onChanged: (value) {
+                        setState(() {
+                          _selectedOrganizationId =
+                          value == 'all' ? null : value;
+                          _selectedCategoryId = null;
+                          _selectedIds.clear();
+                        });
+                      },
+                    );
                   },
                 ),
               ),
-            ),
-
-          ),
-          SizedBox(
-            height: 48,
-            child: ListView(
-              scrollDirection: Axis.horizontal,
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              children: [
-                Padding(
-                  padding: const EdgeInsets.only(right: 8),
-                  child: ChoiceChip(
-                    label: Text('Todas (${organizationProducts.length})'),
-                    selected: _selectedCategoryId == null,
-                    onSelected: (_) {
-                      setState(() => _selectedCategoryId = null);
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 16, 16, 8),
+              child: TextField(
+                controller: _searchController,
+                onChanged: (v) => setState(() => _query = v),
+                decoration: InputDecoration(
+                  hintText: 'Buscar por nombre, SKU o código de barras',
+                  prefixIcon: const Icon(Icons.search),
+                  suffixIcon: _query.isEmpty
+                      ? null
+                      : IconButton(
+                    icon: const Icon(Icons.clear),
+                    onPressed: () {
+                      _searchController.clear();
+                      setState(() => _query = '');
                     },
                   ),
                 ),
-                for (final category in provider.categories)
-                  if (organizationProducts.any(
-                        (p) => p.categoryId == category.id,
-                  ))
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: ChoiceChip(
-                        label: Text(
-                          '${category.name} '
-                              '(${organizationProducts.where(
-                                (p) => p.categoryId == category.id,
-                          ).length})',
-                        ),
-                        selected: _selectedCategoryId == category.id,
-                        onSelected: (_) {
-                          setState(() {
-                            _selectedCategoryId = category.id;
-                          });
-                        },
-                      ),
-                    ),
-              ],
+              ),
             ),
-          ),
-          const SizedBox(height: 8),
-          Expanded(child: _buildBody(provider, filtered)),
-        ],
+            SizedBox(
+              height: 48,
+              child: ListView(
+                scrollDirection: Axis.horizontal,
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                children: [
+                  Padding(
+                    padding: const EdgeInsets.only(right: 8),
+                    child: ChoiceChip(
+                      label: Text('Todas (${organizationProducts.length})'),
+                      selected: _selectedCategoryId == null,
+                      onSelected: (_) {
+                        setState(() => _selectedCategoryId = null);
+                      },
+                    ),
+                  ),
+                  for (final category in provider.categories)
+                    if (organizationProducts.any(
+                          (p) => p.categoryId == category.id,
+                    ))
+                      Padding(
+                        padding: const EdgeInsets.only(right: 8),
+                        child: ChoiceChip(
+                          label: Text(
+                            '${category.name} '
+                                '(${organizationProducts.where(
+                                  (p) => p.categoryId == category.id,
+                            ).length})',
+                          ),
+                          selected: _selectedCategoryId == category.id,
+                          onSelected: (_) {
+                            setState(() {
+                              _selectedCategoryId = category.id;
+                            });
+                          },
+                        ),
+                      ),
+                ],
+              ),
+            ),
+            const SizedBox(height: 8),
+            Expanded(child: _buildBody(provider, filtered, canManage)),
+          ],
+        ),
       ),
     );
   }
 
-  Widget _buildBody(ProductsProvider provider, List<Product> products) {
+  Widget _buildBody(
+      ProductsProvider provider,
+      List<Product> products,
+      bool canManage,
+      ) {
     if (provider.isLoading && provider.products.isEmpty) {
       return const Center(child: CircularProgressIndicator());
     }
@@ -336,12 +459,20 @@ class _ProductsScreenState extends State<ProductsScreen> {
             categoryName: provider.categoryName(product.categoryId),
             unitName: provider.unitName(product.unitCode),
             customLines: provider.customFieldLines(product),
+            selected: _selectedIds.contains(product.id),
+            onLongPress:
+            canManage ? () => _toggleSelected(product.id) : null,
             onTap: () {
+              if (_selecting) {
+                _toggleSelected(product.id);
+                return;
+              }
+
               Navigator.push(
                 context,
                 MaterialPageRoute(
                   builder: (_) => ProductFormScreen(
-                    readingProduct: product ,
+                    readingProduct: product,
                   ),
                 ),
               );
@@ -358,7 +489,9 @@ class _ProductCard extends StatelessWidget {
   final String categoryName;
   final String unitName;
   final List<String> customLines;
+  final bool selected;
   final VoidCallback onTap;
+  final VoidCallback? onLongPress;
 
   const _ProductCard({
     required this.product,
@@ -366,6 +499,8 @@ class _ProductCard extends StatelessWidget {
     required this.unitName,
     required this.customLines,
     required this.onTap,
+    this.selected = false,
+    this.onLongPress,
   });
 
   @override
@@ -373,8 +508,12 @@ class _ProductCard extends StatelessWidget {
     return Container(
       margin: const EdgeInsets.only(bottom: 12),
       decoration: BoxDecoration(
-        color: Colors.white,
+        color: selected ? AppTheme.navy.withValues(alpha: 0.06) : Colors.white,
         borderRadius: BorderRadius.circular(16),
+        border: Border.all(
+          color: selected ? AppTheme.navy : Colors.transparent,
+          width: 2,
+        ),
         boxShadow: [
           BoxShadow(
             color: Colors.black.withValues(alpha: 0.05),
@@ -392,12 +531,14 @@ class _ProductCard extends StatelessWidget {
           width: 46,
           height: 46,
           decoration: BoxDecoration(
-            color: AppTheme.navy.withValues(alpha: 0.08),
+            color: selected
+                ? AppTheme.navy
+                : AppTheme.navy.withValues(alpha: 0.08),
             borderRadius: BorderRadius.circular(12),
           ),
-          child: const Icon(
-            Icons.inventory_2_outlined,
-            color: AppTheme.navy,
+          child: Icon(
+            selected ? Icons.check : Icons.inventory_2_outlined,
+            color: selected ? Colors.white : AppTheme.navy,
           ),
         ),
         title: Text(
@@ -424,6 +565,7 @@ class _ProductCard extends StatelessWidget {
           ),
         ),
         onTap: onTap,
+        onLongPress: onLongPress,
       ),
     );
   }
