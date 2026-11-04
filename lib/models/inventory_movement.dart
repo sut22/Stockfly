@@ -13,6 +13,7 @@ class InventoryMovement {
   final String id;
   final String organizationId;
   final String productId;
+  final String? warehouseId;
   final String createdBy;
   final MovementType type;
   final double quantity;
@@ -24,6 +25,7 @@ class InventoryMovement {
     required this.id,
     required this.organizationId,
     required this.productId,
+    this.warehouseId,
     required this.createdBy,
     required this.type,
     required this.quantity,
@@ -39,6 +41,7 @@ class InventoryMovement {
       id: map['id'] as String,
       organizationId: map['organization_id'] as String,
       productId: map['product_id'] as String,
+      warehouseId: map['warehouse_id'] as String?,
       createdBy: map['created_by'] as String,
       type: _movementTypeFromString(
         map['movement_type'] as String,

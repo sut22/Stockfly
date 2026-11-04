@@ -10,9 +10,41 @@ class ProductService {
   // LECTURA
 
   Future<List<Product>> listProducts() async {
+    final userId = _client.auth.currentUser?.id;
+
+    if (userId == null) {
+      throw Exception('Debes iniciar sesión.');
+    }
+
+    final profile = await _client
+        .from('profiles')
+        .select('organization_id, role')
+        .eq('id', userId)
+        .single();
+
+    final organizationId = profile['organization_id'] as String?;
+    final role = profile['role'] as String?;
+
+    if (role == 'sysadmin') {
+      final data = await _client
+          .from('products')
+          .select()
+          .eq('is_active', true)
+          .order('name');
+
+      return data
+          .map<Product>((item) => Product.fromMap(item))
+          .toList();
+    }
+
+    if (organizationId == null) {
+      throw Exception('El usuario no tiene organización asignada.');
+    }
+
     final data = await _client
         .from('products')
         .select()
+        .eq('organization_id', organizationId)
         .eq('is_active', true)
         .order('name');
 

@@ -8,7 +8,6 @@ import '../../providers/auth_provider.dart';
 import 'package:provider/provider.dart';
 import 'create_purchase_order_screen.dart';
 import 'receive_purchase_order_screen.dart';
-import 'package:supabase_flutter/supabase_flutter.dart';
 
 class PurchaseOrdersScreen extends StatefulWidget {
   const PurchaseOrdersScreen({super.key});
