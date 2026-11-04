@@ -9,6 +9,7 @@ import '../users/users_screen.dart';
 import '../movements/movements_screen.dart';
 import '../products/products_screen.dart';
 import '../purchase_orders/purchase_orders_screen.dart';
+import '../warehouse_movements/warehouse_movements_screen.dart';
 
 class HomeScreen extends StatelessWidget {
   const HomeScreen({super.key});
@@ -162,7 +163,20 @@ class HomeScreen extends StatelessWidget {
                     );
                   },
                 ),
-
+              if (isSysadmin || isAlmacenero)
+                _MenuCard(
+                  icon: Icons.warehouse_outlined,
+                  title: 'Movimientos por almacén',
+                  subtitle: 'Registrar entradas y salidas por sucursal',
+                  onTap: () {
+                    Navigator.push(
+                      context,
+                      MaterialPageRoute(
+                        builder: (_) => const WarehouseMovementsScreen(),
+                      ),
+                    );
+                  },
+                ),
               if (isSysadmin || isAlmacenero)
                 _MenuCard(
                   icon: Icons.swap_vert,
