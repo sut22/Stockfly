@@ -292,7 +292,18 @@ class _WarehouseMovementsScreenState
                 }
 
                 final warehouses = snapshot.data!;
+                if (!_isSysadmin &&
+                    warehouses.length == 1 &&
+                    _selectedWarehouseId != warehouses.first['id'].toString()) {
+                  WidgetsBinding.instance.addPostFrameCallback((_) {
+                    if (!mounted) return;
 
+                    setState(() {
+                      _selectedWarehouseId =
+                          warehouses.first['id'].toString();
+                    });
+                  });
+                }
                 return DropdownButtonFormField<String>(
                   key: ValueKey('warehouse_$_selectedOrganizationId'),
                   initialValue: _selectedWarehouseId,
@@ -311,11 +322,13 @@ class _WarehouseMovementsScreenState
                       ),
                     );
                   }).toList(),
-                  onChanged: (value) {
+                  onChanged: _isSysadmin
+                      ? (value) {
                     setState(() {
                       _selectedWarehouseId = value;
                     });
-                  },
+                  }
+                      : null,
                 );
               },
             ),

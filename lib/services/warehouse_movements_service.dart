@@ -5,6 +5,7 @@ class WarehouseMovementsService {
   final SupabaseClient _supabase = Supabase.instance.client;
 
 
+
   Future<List<Map<String, dynamic>>> getWarehouses({
     String? organizationId,
   }) async {
@@ -16,9 +17,13 @@ class WarehouseMovementsService {
 
     final profile = await _supabase
         .from('profiles')
-        .select('organization_id, role')
+        .select('organization_id, role, status')
         .eq('id', userId)
         .single();
+
+    if (profile['status']?.toString() != 'active') {
+      throw Exception('Usuario inactivo');
+    }
 
     final profileOrganizationId =
     profile['organization_id']?.toString();
@@ -26,27 +31,62 @@ class WarehouseMovementsService {
     final role = profile['role']?.toString();
 
     if (profileOrganizationId == null) {
-      throw Exception('El usuario no tiene organización asignada');
+      throw Exception(
+        'El usuario no tiene organización asignada',
+      );
     }
 
     String targetOrganizationId = profileOrganizationId;
 
-    if (role == 'sysadmin' && organizationId != null) {
-      targetOrganizationId = organizationId;
-    } else if (organizationId != null &&
-        organizationId != profileOrganizationId) {
-      throw Exception('No tienes permisos para esta organización');
+    if (role == 'sysadmin') {
+      if (organizationId != null) {
+        targetOrganizationId = organizationId;
+      }
+
+      final response = await _supabase
+          .from('warehouses')
+          .select('id, name, location')
+          .eq('organization_id', targetOrganizationId)
+          .eq('is_active', true)
+          .order('name');
+
+      return List<Map<String, dynamic>>.from(response);
     }
 
-    final response = await _supabase
-        .from('warehouses')
-        .select('id, name, location')
-        .eq('organization_id', targetOrganizationId)
-        .eq('is_active', true)
-        .order('name');
+    if (role != 'almacenero' && role != 'jefe_planta') {
+      throw Exception('Rol no autorizado');
+    }
 
-    return List<Map<String, dynamic>>.from(response);
+    if (organizationId != null &&
+        organizationId != profileOrganizationId) {
+      throw Exception(
+        'No tienes permisos para esta organización',
+      );
+    }
+
+    // Consultar el almacén asignado mediante RPC.
+    final response = await _supabase.rpc(
+      'get_my_warehouse',
+    );
+
+    final assignments =
+    List<Map<String, dynamic>>.from(response as List);
+
+    // Convertir el resultado al formato que
+    // utiliza el selector de almacenes.
+    return assignments
+        .where((warehouse) =>
+    warehouse['organization_id']?.toString() ==
+        profileOrganizationId)
+        .map((warehouse) => <String, dynamic>{
+      'id': warehouse['warehouse_id'],
+      'name': warehouse['warehouse_name'],
+      'location': null,
+    })
+        .toList();
   }
+
+
 
   Future<List<Map<String, dynamic>>> getProducts({
     String? organizationId,
