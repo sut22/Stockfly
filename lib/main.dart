@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:stockfly/services/inventory_service.dart';
 import 'package:stockfly/services/user_images_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
@@ -71,6 +72,9 @@ class StockFlowApp extends StatelessWidget {
         ),
         Provider<UserImagesService>(
           create: (_) => UserImagesService ( supabaseClient )
+        ),
+        Provider<InventoryService>(
+          create: (_) => InventoryService(supabaseClient),
         ),
         ChangeNotifierProvider<UsersProvider>(
           create: (context) => UsersProvider(

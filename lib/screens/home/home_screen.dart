@@ -598,7 +598,12 @@ class _HomeScreenState extends State<HomeScreen> {
                 icon: Icons.inventory_outlined,
                 title: 'Productos',
                 subtitle: 'Consultar inventario y productos',
-                onTap: () => _openAndRefresh(const ProductsScreen()),
+                onTap: () => _openAndRefresh(
+                  ProductsScreen(
+                    initialOrganizationId: _selectedOrganizationId,
+                    initialWarehouseId: _selectedWarehouseId,
+                  ),
+                ),
               ),
             ],
           ),
