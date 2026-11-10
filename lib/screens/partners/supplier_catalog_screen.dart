@@ -9,6 +9,7 @@ import '../../models/supplier_product.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/purchase_orders_service.dart';
 import '../../services/supplier_catalog_service.dart';
+import '../../services/warehouse_movements_service.dart';
 import '../purchase_orders/purchase_orders_screen.dart';
 
 String _fmtQty(double v) =>
@@ -202,61 +203,118 @@ class _SupplierCatalogScreenState extends State<SupplierCatalogScreen> {
 
     final total = _total;
 
-    final confirmed = await showDialog<bool>(
+    // Almacenes donde se puede recibir esta orden.
+    List<Map<String, dynamic>> warehouses;
+
+    try {
+      warehouses = await WarehouseMovementsService().getWarehouses(
+        organizationId: widget.supplier.organizationId,
+      );
+    } catch (e) {
+      _showMessage(
+        'No se pudieron cargar los almacenes: $e',
+        color: AppTheme.red,
+      );
+      return;
+    }
+
+    if (!mounted) return;
+
+    if (warehouses.isEmpty) {
+      _showMessage('No hay un almacén disponible para esta orden.');
+      return;
+    }
+
+    String? selectedWarehouseId =
+    warehouses.length == 1 ? warehouses.first['id'].toString() : null;
+
+    final warehouseId = await showDialog<String>(
       context: context,
-      builder: (dialogContext) => AlertDialog(
-        title: const Text('¿Generar orden de compra?'),
-        content: SingleChildScrollView(
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                'Proveedor: ${widget.supplier.name}',
-                style: const TextStyle(fontWeight: FontWeight.bold),
-              ),
-              const SizedBox(height: 12),
-              for (final i in selected)
-                Padding(
-                  padding: const EdgeInsets.only(bottom: 6),
-                  child: Text(
-                    '• ${i.productName}\n'
-                        '   ${_fmtQty(_qty[i.id]!)} × S/ ${i.unitCost.toStringAsFixed(2)}'
-                        ' = S/ ${(_qty[i.id]! * i.unitCost).toStringAsFixed(2)}',
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setDialogState) => AlertDialog(
+          title: const Text('¿Generar orden de compra?'),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  'Proveedor: ${widget.supplier.name}',
+                  style: const TextStyle(fontWeight: FontWeight.bold),
+                ),
+                const SizedBox(height: 12),
+                for (final i in selected)
+                  Padding(
+                    padding: const EdgeInsets.only(bottom: 6),
+                    child: Text(
+                      '• ${i.productName}\n'
+                          '   ${_fmtQty(_qty[i.id]!)} × S/ ${i.unitCost.toStringAsFixed(2)}'
+                          ' = S/ ${(_qty[i.id]! * i.unitCost).toStringAsFixed(2)}',
+                    ),
+                  ),
+                const Divider(height: 24),
+                Text(
+                  'Total: S/ ${total.toStringAsFixed(2)}',
+                  style: const TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.navy,
                   ),
                 ),
-              const Divider(height: 24),
-              Text(
-                'Total: S/ ${total.toStringAsFixed(2)}',
-                style: const TextStyle(
-                  fontSize: 17,
-                  fontWeight: FontWeight.bold,
-                  color: AppTheme.navy,
-                ),
-              ),
-            ],
+                const SizedBox(height: 16),
+                if (warehouses.length == 1)
+                  Text(
+                    'Almacén destino: ${warehouses.first['name']}',
+                    style: const TextStyle(fontWeight: FontWeight.bold),
+                  )
+                else
+                  DropdownButtonFormField<String>(
+                    initialValue: selectedWarehouseId,
+                    isExpanded: true,
+                    decoration: const InputDecoration(
+                      labelText: 'Almacén destino',
+                      prefixIcon: Icon(Icons.warehouse_outlined),
+                    ),
+                    items: [
+                      for (final w in warehouses)
+                        DropdownMenuItem<String>(
+                          value: w['id'].toString(),
+                          child: Text(
+                            w['name'].toString(),
+                            overflow: TextOverflow.ellipsis,
+                          ),
+                        ),
+                    ],
+                    onChanged: (value) =>
+                        setDialogState(() => selectedWarehouseId = value),
+                  ),
+              ],
+            ),
           ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext),
+              child: const Text('Revisar'),
+            ),
+            FilledButton(
+              onPressed: selectedWarehouseId == null
+                  ? null
+                  : () => Navigator.pop(dialogContext, selectedWarehouseId),
+              child: const Text('Confirmar'),
+            ),
+          ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(dialogContext, false),
-            child: const Text('Revisar'),
-          ),
-          FilledButton(
-            onPressed: () => Navigator.pop(dialogContext, true),
-            child: const Text('Confirmar'),
-          ),
-        ],
       ),
     );
 
-    if (confirmed != true || !mounted) return;
+    if (warehouseId == null || !mounted) return;
 
     setState(() => _creating = true);
 
     try {
       final orderId = await _ordersService.createPurchaseOrder(
         supplierId: widget.supplier.id,
+        warehouseId: warehouseId,
         items: [
           for (final i in selected)
             <String, dynamic>{

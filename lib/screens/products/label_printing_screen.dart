@@ -68,7 +68,7 @@ class _LabelPrintingScreenState extends State<LabelPrintingScreen> {
   double _labelW = 63.5;
   double _labelH = 33.9;
   double _gapX = 2.5;
-  double _gapY = 0;
+  double _gapY = 0.1;
   double _pageMargin = 3;
   double _innerPad = 1.5;
   double _fontScale = 1.0;
