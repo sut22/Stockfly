@@ -71,6 +71,9 @@ class AppProfile {
   final AppRole role;
   final AccountStatus status;
 
+  /// Tienda asignada (jefe de planta / almacenero). null = sin tienda.
+  final String? storeId;
+
   const AppProfile({
     required this.id,
     required this.organizationId,
@@ -78,6 +81,7 @@ class AppProfile {
     required this.email,
     required this.role,
     required this.status,
+    this.storeId,
   });
 
   factory AppProfile.fromMap(Map<String, dynamic> map) {
@@ -94,6 +98,7 @@ class AppProfile {
             (status) => status.value == map['status'],
         orElse: () => AccountStatus.active,
       ),
+      storeId: map['store_id'] as String?,
     );
   }
 }

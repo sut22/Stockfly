@@ -1,10 +1,14 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../models/app_profile.dart';
+import '../../models/shelf_models.dart';
 import '../../providers/users_provider.dart';
 import '../../services/admin_service.dart';
+import '../../services/store_service.dart';
+import '../../services/warehouse_assignment_service.dart';
 
 class UsersScreen extends StatefulWidget {
   const UsersScreen({super.key});
@@ -14,14 +18,75 @@ class UsersScreen extends StatefulWidget {
 }
 
 class _UsersScreenState extends State<UsersScreen> {
+  List<Store> _stores = [];
+  List<Map<String, dynamic>> _warehouses = [];
+
+  /// userId -> warehouseId asignado.
+  Map<String, String> _userWarehouse = {};
+
   @override
   void initState() {
     super.initState();
 
     WidgetsBinding.instance.addPostFrameCallback((_) {
       context.read<UsersProvider>().loadProfiles();
+      _loadStores();
+      _loadWarehouses();
     });
   }
+
+  Future<void> _loadStores() async {
+    try {
+      final stores =
+      await StoreService(Supabase.instance.client).listStores();
+      if (!mounted) return;
+      setState(() => _stores = stores);
+    } catch (_) {
+      // Solo se usa para asignar/mostrar tiendas; no es crítico.
+    }
+  }
+
+  String? _storeName(String? storeId) {
+    if (storeId == null) return null;
+
+    for (final s in _stores) {
+      if (s.id == storeId) return s.name;
+    }
+
+    return null;
+  }
+
+  Future<void> _loadWarehouses() async {
+    try {
+      final client = Supabase.instance.client;
+      final warehouses = await StoreService(client).listWarehouses();
+      final assignments =
+      await WarehouseAssignmentService(client).listAssignments();
+
+      if (!mounted) return;
+
+      setState(() {
+        _warehouses = warehouses;
+        _userWarehouse = assignments;
+      });
+    } catch (_) {
+      // Solo se usa para asignar/mostrar almacenes; no es crítico.
+    }
+  }
+
+  String? _warehouseName(String userId) {
+    final id = _userWarehouse[userId];
+    if (id == null) return null;
+
+    for (final w in _warehouses) {
+      if (w['id'].toString() == id) return w['name'].toString();
+    }
+
+    return null;
+  }
+
+  static bool _usesStore(AppRole role) =>
+      role == AppRole.jefePlanta || role == AppRole.almacenero;
 
   @override
   Widget build(BuildContext context) {
@@ -81,6 +146,8 @@ class _UsersScreenState extends State<UsersScreen> {
 
             return _UserCard(
               profile: profile,
+              storeName: _storeName(profile.storeId),
+              warehouseName: _warehouseName(profile.id),
               onEdit: () => _showEditDialog(
                 context,
                 profile,
@@ -328,6 +395,30 @@ class _UsersScreenState extends State<UsersScreen> {
     var selectedRole = profile.role;
     var selectedStatus = profile.status;
 
+    // Tiendas de la organización del usuario (la RLS ya limita la lista).
+    final orgStores = _stores
+        .where((s) =>
+    profile.organizationId == null ||
+        s.organizationId == profile.organizationId)
+        .toList();
+
+    String? selectedStoreId =
+    orgStores.any((s) => s.id == profile.storeId) ? profile.storeId : null;
+
+    // Almacenes de la organización del usuario.
+    final orgWarehouses = _warehouses
+        .where((w) =>
+    profile.organizationId == null ||
+        w['organization_id']?.toString() == profile.organizationId)
+        .toList();
+
+    final originalWarehouseId = _userWarehouse[profile.id];
+
+    String? selectedWarehouseId =
+    orgWarehouses.any((w) => w['id'].toString() == originalWarehouseId)
+        ? originalWarehouseId
+        : null;
+
     final result = await showDialog<bool>(
       context: context,
       builder: (dialogContext) {
@@ -392,6 +483,60 @@ class _UsersScreenState extends State<UsersScreen> {
                         }
                       },
                     ),
+                    if (_usesStore(selectedRole)) ...[
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String?>(
+                        initialValue: selectedStoreId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Tienda asignada',
+                          prefixIcon: Icon(Icons.storefront_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Sin tienda'),
+                          ),
+                          for (final store in orgStores)
+                            DropdownMenuItem<String?>(
+                              value: store.id,
+                              child: Text(store.name,
+                                  overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          setDialogState(() {
+                            selectedStoreId = value;
+                          });
+                        },
+                      ),
+                      const SizedBox(height: 16),
+                      DropdownButtonFormField<String?>(
+                        initialValue: selectedWarehouseId,
+                        isExpanded: true,
+                        decoration: const InputDecoration(
+                          labelText: 'Almacén asignado',
+                          prefixIcon: Icon(Icons.warehouse_outlined),
+                        ),
+                        items: [
+                          const DropdownMenuItem<String?>(
+                            value: null,
+                            child: Text('Sin almacén'),
+                          ),
+                          for (final w in orgWarehouses)
+                            DropdownMenuItem<String?>(
+                              value: w['id'].toString(),
+                              child: Text(w['name'].toString(),
+                                  overflow: TextOverflow.ellipsis),
+                            ),
+                        ],
+                        onChanged: (value) {
+                          setDialogState(() {
+                            selectedWarehouseId = value;
+                          });
+                        },
+                      ),
+                    ],
                   ],
                 ),
               ),
@@ -404,15 +549,58 @@ class _UsersScreenState extends State<UsersScreen> {
                 ),
                 ElevatedButton(
                   onPressed: () async {
-                    await context.read<UsersProvider>().updateProfile(
-                      profile.id,
-                      fullName: nameController.text.trim(),
-                      role: selectedRole,
-                      status: selectedStatus,
-                    );
+                    final usesStore = _usesStore(selectedRole);
 
-                    if (dialogContext.mounted) {
-                      Navigator.pop(dialogContext, true);
+                    try {
+                      await context.read<UsersProvider>().updateProfile(
+                        profile.id,
+                        fullName: nameController.text.trim(),
+                        role: selectedRole,
+                        status: selectedStatus,
+                        storeId: usesStore ? selectedStoreId : null,
+                        clearStore: !usesStore || selectedStoreId == null,
+                      );
+
+                      // Almacén: se guarda aparte (tabla user_warehouses).
+                      final newWarehouseId =
+                      usesStore ? selectedWarehouseId : null;
+
+                      if (newWarehouseId != originalWarehouseId) {
+                        try {
+                          await WarehouseAssignmentService(
+                            Supabase.instance.client,
+                          ).setWarehouse(
+                            userId: profile.id,
+                            warehouseId: newWarehouseId,
+                          );
+                          await _loadWarehouses();
+                        } catch (e) {
+                          if (context.mounted) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              SnackBar(
+                                content: Text(
+                                  'Datos guardados, pero no se pudo asignar '
+                                      'el almacén: $e',
+                                ),
+                                backgroundColor: AppTheme.red,
+                              ),
+                            );
+                          }
+                        }
+                      }
+
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext, true);
+                      }
+                    } catch (e) {
+                      if (!context.mounted) return;
+
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        SnackBar(
+                          content: Text('No se pudo guardar: $e'),
+                          backgroundColor: AppTheme.red,
+                        ),
+                      );
                     }
                   },
                   child: const Text('Guardar'),
@@ -471,11 +659,15 @@ class _UsersScreenState extends State<UsersScreen> {
 
 class _UserCard extends StatelessWidget {
   final AppProfile profile;
+  final String? storeName;
+  final String? warehouseName;
   final VoidCallback onEdit;
 
   const _UserCard({
     required this.profile,
     required this.onEdit,
+    this.storeName,
+    this.warehouseName,
   });
 
   @override
@@ -534,6 +726,20 @@ class _UserCard extends StatelessWidget {
                 ),
               ],
             ),
+            if (storeName != null) ...[
+              const SizedBox(height: 4),
+              Text(
+                'Tienda: $storeName',
+                style: TextStyle(color: Colors.grey.shade600),
+              ),
+            ],
+            if (warehouseName != null) ...[
+              const SizedBox(height: 2),
+              Text(
+                'Almacén: $warehouseName',
+                style: TextStyle(color: Colors.grey.shade600),
+              ),
+            ],
           ],
         ),
         trailing: IconButton(

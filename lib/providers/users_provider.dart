@@ -38,21 +38,22 @@ class UsersProvider extends ChangeNotifier {
         String? fullName,
         AppRole? role,
         AccountStatus? status,
+        String? storeId,
+        bool clearStore = false,
       }) async {
     _error = null;
 
-    try {
-      await profileService.updateProfile(
-        id: id,
-        fullName: fullName,
-        role: role,
-        status: status,
-      );
+    // Lanza la excepción para que el diálogo muestre el error concreto
+    // (antes se guardaba en _error y reemplazaba toda la lista).
+    await profileService.updateProfile(
+      id: id,
+      fullName: fullName,
+      role: role,
+      status: status,
+      storeId: storeId,
+      clearStore: clearStore,
+    );
 
-      await loadProfiles();
-    } catch (e) {
-      _error = e.toString();
-      notifyListeners();
-    }
+    await loadProfiles();
   }
 }
