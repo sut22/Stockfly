@@ -1,8 +1,8 @@
-
 import 'package:flutter/material.dart';
 
 import '../../core/theme/app_theme.dart';
 import '../../services/purchase_orders_service.dart';
+import '../../services/warehouse_movements_service.dart';
 
 class CreatePurchaseOrderScreen extends StatefulWidget {
   const CreatePurchaseOrderScreen({super.key});
@@ -16,6 +16,11 @@ class _CreatePurchaseOrderScreenState
     extends State<CreatePurchaseOrderScreen> {
 
   final PurchaseOrdersService _service = PurchaseOrdersService();
+  final WarehouseMovementsService _warehouseService =
+  WarehouseMovementsService();
+
+  late Future<List<Map<String, dynamic>>> _warehousesFuture;
+  String? _selectedWarehouseId;
 
   late Future<List<Map<String, dynamic>>> _suppliersFuture;
 
@@ -37,6 +42,13 @@ class _CreatePurchaseOrderScreenState
   void initState() {
     super.initState();
     _suppliersFuture = _service.getSuppliers();
+    _warehousesFuture = _warehouseService.getWarehouses().then((list) {
+      // Si el usuario solo tiene un almacén, queda preseleccionado.
+      if (list.length == 1) {
+        _selectedWarehouseId = list.first['id'].toString();
+      }
+      return list;
+    });
     _productsFuture = _service.getProducts().then((products) {
       _availableProducts = products;
       return products;
@@ -123,11 +135,13 @@ class _CreatePurchaseOrderScreenState
   Future<void> _saveOrder() async {
     if (_isSaving) return;
 
-    if (_selectedSupplierId == null || _orderItems.isEmpty) {
+    if (_selectedSupplierId == null ||
+        _selectedWarehouseId == null ||
+        _orderItems.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
         const SnackBar(
           content: Text(
-            'Selecciona un proveedor y agrega al menos un producto.',
+            'Selecciona almacén, proveedor y agrega al menos un producto.',
           ),
         ),
       );
@@ -149,6 +163,7 @@ class _CreatePurchaseOrderScreenState
 
       final orderId = await _service.createPurchaseOrder(
         supplierId: _selectedSupplierId!,
+        warehouseId: _selectedWarehouseId!,
         items: items,
         notes: 'Orden registrada desde StockFlow - HU-01',
       );
@@ -207,14 +222,87 @@ class _CreatePurchaseOrderScreenState
             ),
             const SizedBox(height: 8),
             Text(
-              'Selecciona un proveedor y agrega los productos '
-                  'que deseas comprar.',
+              'Selecciona el almacén de destino, el proveedor y '
+                  'agrega los productos que deseas comprar.',
               style: TextStyle(
                 fontSize: 14,
                 color: Colors.grey.shade600,
               ),
             ),
             const SizedBox(height: 24),
+            Card(
+              color: Colors.white,
+              child: Padding(
+                padding: const EdgeInsets.all(16),
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    const Text(
+                      'Almacén de destino',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                    FutureBuilder<List<Map<String, dynamic>>>(
+                      future: _warehousesFuture,
+                      builder: (context, snapshot) {
+                        if (snapshot.connectionState ==
+                            ConnectionState.waiting) {
+                          return const Center(
+                            child: Padding(
+                              padding: EdgeInsets.all(16),
+                              child: CircularProgressIndicator(),
+                            ),
+                          );
+                        }
+
+                        if (snapshot.hasError) {
+                          return Text(
+                            'Error al cargar almacenes: ${snapshot.error}',
+                            style: const TextStyle(color: Colors.red),
+                          );
+                        }
+
+                        final warehouses = snapshot.data ?? [];
+
+                        if (warehouses.isEmpty) {
+                          return const Text(
+                            'No hay almacenes disponibles.',
+                          );
+                        }
+
+                        return DropdownButtonFormField<String>(
+                          initialValue: _selectedWarehouseId,
+                          isExpanded: true,
+                          decoration: const InputDecoration(
+                            labelText: 'Seleccionar almacén',
+                            border: OutlineInputBorder(),
+                            prefixIcon: Icon(Icons.warehouse_outlined),
+                          ),
+                          items: warehouses.map((warehouse) {
+                            return DropdownMenuItem<String>(
+                              value: warehouse['id'].toString(),
+                              child: Text(
+                                warehouse['name'].toString(),
+                                overflow: TextOverflow.ellipsis,
+                              ),
+                            );
+                          }).toList(),
+                          onChanged: (value) {
+                            setState(() {
+                              _selectedWarehouseId = value;
+                            });
+                          },
+                        );
+                      },
+                    ),
+                  ],
+                ),
+              ),
+            ),
+            const SizedBox(height: 16),
             Card(
               color: Colors.white,
               child: Padding(
@@ -472,6 +560,7 @@ class _CreatePurchaseOrderScreenState
               child:
               ElevatedButton.icon(
                 onPressed: _isSaving ||
+                    _selectedWarehouseId == null ||
                     _selectedSupplierId == null ||
                     _orderItems.isEmpty
                     ? null
