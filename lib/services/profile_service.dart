@@ -45,6 +45,8 @@ class ProfileService {
     String? fullName,
     AppRole? role,
     AccountStatus? status,
+    String? storeId,
+    bool clearStore = false,
   }) async {
     final updates = <String, dynamic>{};
 
@@ -60,13 +62,26 @@ class ProfileService {
       updates['status'] = status.value;
     }
 
+    // clearStore = true deja al usuario sin tienda asignada.
+    if (clearStore) {
+      updates['store_id'] = null;
+    } else if (storeId != null) {
+      updates['store_id'] = storeId;
+    }
+
     if (updates.isEmpty) {
       return;
     }
 
-    await _client
+    final updated = await _client
         .from('profiles')
         .update(updates)
-        .eq('id', id);
+        .eq('id', id)
+        .select('id');
+
+    // Si la RLS bloquea el UPDATE no hay error, solo 0 filas.
+    if (updated.isEmpty) {
+      throw Exception('No se pudo actualizar (permisos).');
+    }
   }
 }

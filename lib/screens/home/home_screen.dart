@@ -16,6 +16,12 @@ import '../../services/purchase_orders_service.dart';
 import '../../services/admin_warehouse_service.dart';
 import '../../models/business_partner.dart';
 import '../partners/partners_screen.dart';
+import '../shelf/pending_restocks_screen.dart';
+import '../shelf/shelf_query_screen.dart';
+import '../shelf/stores_screen.dart';
+import '../../models/shelf_models.dart';
+import '../../services/shelf_stockout_service.dart';
+import '../../services/store_service.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -29,6 +35,8 @@ class _HomeScreenState extends State<HomeScreen> {
   late final MyWarehouseService _warehouseService;
   late final AdminWarehouseService _adminWarehouseService;
   late final PurchaseOrdersService _ordersService;
+  late final StoreService _storeService;
+  late final ShelfStockoutService _stockoutService;
 
   List<Map<String, dynamic>> _adminWarehouseOptions = [];
   String? _selectedOrganizationId;
@@ -52,6 +60,16 @@ class _HomeScreenState extends State<HomeScreen> {
   bool _isLoadingPending = false;
   bool _pendingOrdersError = false;
 
+  // Ubicación seleccionada: almacén (por defecto) o tienda.
+  bool _storeMode = false;
+  String? _selectedStoreId;
+  String? _myStoreId;
+  List<Store> _stores = [];
+
+  int? _pendingRestocks;
+  bool _restocksError = false;
+  int _restocksRequestId = 0;
+
   @override
   void initState() {
     super.initState();
@@ -69,6 +87,8 @@ class _HomeScreenState extends State<HomeScreen> {
     );
 
     _ordersService = PurchaseOrdersService();
+    _storeService = StoreService(Supabase.instance.client);
+    _stockoutService = ShelfStockoutService(Supabase.instance.client);
   }
 
   Future<void> _loadMyWarehouse() async {
@@ -116,7 +136,14 @@ class _HomeScreenState extends State<HomeScreen> {
     });
 
     try {
-      final orders = await _ordersService.getPurchaseOrders();
+      // Con un almacén seleccionado, solo las órdenes de ese almacén.
+      final warehouseId = role == AppRole.sysadmin
+          ? _selectedWarehouseId
+          : _myWarehouseId;
+
+      final orders = await _ordersService.getPurchaseOrders(
+        warehouseId: warehouseId,
+      );
 
       if (!mounted) return;
 
@@ -156,8 +183,11 @@ class _HomeScreenState extends State<HomeScreen> {
         _adminWarehouseOptions = options;
         _selectedOrganizationId = selectedOrganization;
         _selectedWarehouseId = null;
+        _storeMode = false;
+        _selectedStoreId = null;
         _isLoadingAdminOptions = false;
       });
+      _loadPendingOrders();
       if (selectedOrganization != null) {
         await _loadInventorySummary();
       } else if (mounted) {
@@ -213,12 +243,256 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+  Future<void> _loadStores() async {
+    try {
+      final stores = await _storeService.listStores();
+      if (!mounted) return;
+      setState(() => _stores = stores);
+    } catch (e) {
+      debugPrint('ERROR CARGANDO TIENDAS: $e');
+      if (!mounted) return;
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text(
+            'No se pudieron cargar las tiendas: ${StoreService.friendlyError(e)}',
+          ),
+        ),
+      );
+    }
+  }
+
+  String? _storeNameById(String? id) {
+    if (id == null) return null;
+
+    for (final store in _stores) {
+      if (store.id == id) return store.name;
+    }
+
+    return null;
+  }
+
+  Future<void> _loadPendingRestocks() async {
+    if (!mounted) return;
+
+    final storeId = _selectedStoreId;
+    if (!_storeMode || storeId == null) return;
+
+    final requestId = ++_restocksRequestId;
+
+    setState(() => _restocksError = false);
+
+    try {
+      final count = await _stockoutService.countPending(storeId: storeId);
+
+      if (!mounted || requestId != _restocksRequestId) return;
+
+      setState(() => _pendingRestocks = count);
+    } catch (_) {
+      if (!mounted || requestId != _restocksRequestId) return;
+
+      setState(() => _restocksError = true);
+    }
+  }
+
+  /// Usuario sin almacén pero con tienda: arranca en modo tienda.
+  void _applyDefaultLocation() {
+    if (!mounted) return;
+
+    if (_myWarehouseId == null && _myStoreId != null) {
+      setState(() {
+        _storeMode = true;
+        _selectedStoreId = _myStoreId;
+        _pendingRestocks = null;
+      });
+      _loadPendingRestocks();
+    }
+  }
+
+  /// Selector del administrador: 'all' | 'wh:<id>' | 'st:<id>'.
+  void _onAdminLocationChanged(String? value) {
+    if (value == null) return;
+
+    if (value.startsWith('st:')) {
+      setState(() {
+        _storeMode = true;
+        _selectedStoreId = value.substring(3);
+        _selectedWarehouseId = null;
+        _pendingRestocks = null;
+      });
+      _loadPendingRestocks();
+      return;
+    }
+
+    setState(() {
+      _storeMode = false;
+      _selectedStoreId = null;
+      _selectedWarehouseId = value == 'all' ? null : value.substring(3);
+    });
+    _loadInventorySummary();
+    _loadPendingOrders();
+  }
+
+  /// Selector del usuario con almacén y tienda: 'wh' | 'st'.
+  void _onMyLocationChanged(String? value) {
+    if (value == null) return;
+
+    if (value == 'st') {
+      setState(() {
+        _storeMode = true;
+        _selectedStoreId = _myStoreId;
+        _pendingRestocks = null;
+      });
+      _loadPendingRestocks();
+    } else {
+      setState(() {
+        _storeMode = false;
+        _selectedStoreId = null;
+      });
+      _loadInventorySummary();
+      _loadPendingOrders();
+    }
+  }
+
+  Widget _locationCard(IconData icon, String caption, String name) {
+    return Card(
+      color: Colors.white,
+      child: Padding(
+        padding: const EdgeInsets.all(16),
+        child: Row(
+          children: [
+            Icon(icon, color: AppTheme.navy, size: 30),
+            const SizedBox(width: 14),
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Text(
+                    caption,
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
+                  ),
+                  const SizedBox(height: 4),
+                  Text(
+                    name,
+                    style: const TextStyle(
+                      fontSize: 17,
+                      fontWeight: FontWeight.bold,
+                      color: AppTheme.navy,
+                    ),
+                  ),
+                ],
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  /// Ubicación de un usuario que no es administrador: su almacén y/o su tienda.
+  Widget _buildMyLocationSelector() {
+    if (_isLoadingWarehouse) {
+      return const Card(
+        color: Colors.white,
+        child: Padding(
+          padding: EdgeInsets.all(16),
+          child: LinearProgressIndicator(),
+        ),
+      );
+    }
+
+    final hasWarehouse = _myWarehouseId != null;
+    final hasStore = _myStoreId != null;
+    final warehouseName = _warehouseName ?? 'Almacén';
+    final storeName = _storeNameById(_myStoreId) ?? 'Tienda';
+
+    if (!hasWarehouse && !hasStore) {
+      return _locationCard(
+        Icons.warehouse_outlined,
+        'UBICACIÓN',
+        _warehouseError != null
+            ? 'No se pudo consultar el almacén'
+            : 'Sin almacén ni tienda asignados',
+      );
+    }
+
+    if (hasWarehouse && hasStore) {
+      return DropdownButtonFormField<String>(
+        key: ValueKey('mine-${_storeMode ? 'st' : 'wh'}'),
+        initialValue: _storeMode ? 'st' : 'wh',
+        isExpanded: true,
+        decoration: InputDecoration(
+          labelText: 'Almacén o tienda',
+          prefixIcon: Icon(
+            _storeMode ? Icons.storefront_outlined : Icons.warehouse_outlined,
+          ),
+          border: const OutlineInputBorder(),
+        ),
+        items: [
+          DropdownMenuItem<String>(
+            value: 'wh',
+            child: Text('Almacén: $warehouseName',
+                overflow: TextOverflow.ellipsis),
+          ),
+          DropdownMenuItem<String>(
+            value: 'st',
+            child: Text('Tienda: $storeName',
+                overflow: TextOverflow.ellipsis),
+          ),
+        ],
+        onChanged: _onMyLocationChanged,
+      );
+    }
+
+    return hasWarehouse
+        ? _locationCard(
+      Icons.warehouse_outlined,
+      'ALMACÉN ASIGNADO',
+      warehouseName,
+    )
+        : _locationCard(
+      Icons.storefront_outlined,
+      'TIENDA ASIGNADA',
+      storeName,
+    );
+  }
+
+  /// Resumen en modo tienda: botón de reposiciones pendientes.
+  Widget _buildRestocksSummary(bool canSee) {
+    if (!canSee) return const SizedBox.shrink();
+
+    final value = _restocksError
+        ? '–'
+        : (_pendingRestocks == null ? '…' : '$_pendingRestocks');
+
+    return Row(
+      children: [
+        Expanded(
+          child: _SummaryCard(
+            icon: Icons.notification_important_outlined,
+            title: 'Reposiciones pendientes',
+            value: value,
+            onTap: () => _openAndRefresh(
+              PendingRestocksScreen(initialStoreId: _selectedStoreId),
+            ),
+          ),
+        ),
+        const SizedBox(width: 12),
+        const Expanded(child: SizedBox.shrink()),
+      ],
+    );
+  }
+
   Future<void> _openAndRefresh(Widget screen) async {
     await Navigator.of(context).push<void>(
       MaterialPageRoute(builder: (_) => screen),
     );
     if (!mounted) return;
     _loadPendingOrders();
+    _loadPendingRestocks();
     await _loadInventorySummary();
   }
 
@@ -381,6 +655,32 @@ class _HomeScreenState extends State<HomeScreen> {
           ),
         ),
 
+      // SALA DE VENTAS
+      ..._drawerGroup(
+        icon: Icons.storefront_outlined,
+        title: 'Sala de ventas',
+        entries: [
+          if (isSysadmin || isJefePlanta)
+            _DrawerEntry(
+              icon: Icons.fact_check_outlined,
+              title: 'Consulta de percha',
+              onTap: () => _openFromDrawer(const ShelfQueryScreen()),
+            ),
+          if (isSysadmin || isJefePlanta || isAlmacenero)
+            _DrawerEntry(
+              icon: Icons.notification_important_outlined,
+              title: 'Reposiciones pendientes',
+              onTap: () => _openFromDrawer(const PendingRestocksScreen()),
+            ),
+          if (isSysadmin)
+            _DrawerEntry(
+              icon: Icons.sell_outlined,
+              title: 'Tiendas y precios',
+              onTap: () => _openFromDrawer(const StoresScreen()),
+            ),
+        ],
+      ),
+
       // ADMINISTRACIÓN
       ..._drawerGroup(
         icon: Icons.admin_panel_settings_outlined,
@@ -468,13 +768,23 @@ class _HomeScreenState extends State<HomeScreen> {
       _initialLoadScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
         if (!mounted) return;
+        _myStoreId = profile.storeId;
+
         if (isSysadmin) {
           _loadAdminWarehouseOptions();
+          _loadStores();
         } else {
-          _loadMyWarehouse();
           _loadInventorySummary();
+
+          Future.wait<void>([
+            _loadMyWarehouse(),
+            if (profile.storeId != null) _loadStores(),
+          ]).then((_) {
+            if (!mounted) return;
+            _applyDefaultLocation();
+            _loadPendingOrders();
+          });
         }
-        _loadPendingOrders();
       });
     }
 
@@ -489,6 +799,9 @@ class _HomeScreenState extends State<HomeScreen> {
         .where((option) =>
     option['organization_id']?.toString() == _selectedOrganizationId &&
         option['warehouse_id'] != null)
+        .toList();
+    final storesForOrganization = _stores
+        .where((store) => store.organizationId == _selectedOrganizationId)
         .toList();
 
     return Scaffold(
@@ -538,54 +851,10 @@ class _HomeScreenState extends State<HomeScreen> {
               ),
 
               const SizedBox(height: 24),
-              if (!isSysadmin)
-                Card(
-                  color: Colors.white,
-                  child: Padding(
-                    padding: const EdgeInsets.all(16),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.warehouse_outlined,
-                          color: AppTheme.navy,
-                          size: 30,
-                        ),
-                        const SizedBox(width: 14),
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                'ALMACÉN ASIGNADO',
-                                style: TextStyle(
-                                  fontSize: 12,
-                                  color: Colors.grey.shade600,
-                                ),
-                              ),
-                              const SizedBox(height: 4),
-                              if (_isLoadingWarehouse)
-                                const LinearProgressIndicator()
-                              else
-                                Text(
-                                  _warehouseError != null
-                                      ? 'No se pudo consultar el almacén'
-                                      : (_warehouseName ??
-                                      'Sin almacén asignado'),
-                                  style: const TextStyle(
-                                    fontSize: 17,
-                                    fontWeight: FontWeight.bold,
-                                    color: AppTheme.navy,
-                                  ),
-                                ),
-                            ],
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                ),
-
-              if (!isSysadmin) const SizedBox(height: 16),
+              if (!isSysadmin) ...[
+                _buildMyLocationSelector(),
+                const SizedBox(height: 16),
+              ],
 
               // FILTROS DEL ADMINISTRADOR
               if (isSysadmin) ...[
@@ -635,40 +904,59 @@ class _HomeScreenState extends State<HomeScreen> {
                         setState(() {
                           _selectedOrganizationId = value;
                           _selectedWarehouseId = null;
+                          _storeMode = false;
+                          _selectedStoreId = null;
                         });
                         _loadInventorySummary();
+                        _loadPendingOrders();
                       },
                     ),
                     const SizedBox(height: 12),
                     DropdownButtonFormField<String>(
                       key: ValueKey(
-                          'warehouse-$_selectedOrganizationId-$_selectedWarehouseId'),
-                      initialValue: _selectedWarehouseId,
+                          'location-$_selectedOrganizationId-'
+                              '${_storeMode ? 'st:$_selectedStoreId' : 'wh:$_selectedWarehouseId'}'),
+                      initialValue: _storeMode
+                          ? 'st:$_selectedStoreId'
+                          : (_selectedWarehouseId == null
+                          ? 'all'
+                          : 'wh:$_selectedWarehouseId'),
                       isExpanded: true,
-                      decoration: const InputDecoration(
-                        labelText: 'Almacén',
-                        prefixIcon: Icon(Icons.warehouse_outlined),
-                        border: OutlineInputBorder(),
+                      decoration: InputDecoration(
+                        labelText: 'Almacén o tienda',
+                        prefixIcon: Icon(
+                          _storeMode
+                              ? Icons.storefront_outlined
+                              : Icons.warehouse_outlined,
+                        ),
+                        border: const OutlineInputBorder(),
                       ),
                       items: [
                         const DropdownMenuItem<String>(
-                          value: null,
+                          value: 'all',
                           child: Text('Todos los almacenes'),
                         ),
                         ...warehousesForOrganization
                             .map((option) => DropdownMenuItem<String>(
-                          value: option['warehouse_id'].toString(),
+                          value: 'wh:${option['warehouse_id']}',
                           child: Text(
-                              option['warehouse_name']?.toString() ??
-                                  'Almacén',
+                              'Almacén: ${option['warehouse_name'] ?? 'Almacén'}',
                               overflow: TextOverflow.ellipsis),
                         )),
+                        ...storesForOrganization
+                            .map((store) => DropdownMenuItem<String>(
+                          value: 'st:${store.id}',
+                          child: Text('Tienda: ${store.name}',
+                              overflow: TextOverflow.ellipsis),
+                        )),
+                        if (storesForOrganization.isEmpty)
+                          const DropdownMenuItem<String>(
+                            enabled: false,
+                            value: 'none',
+                            child: Text('Sin tiendas en esta organización'),
+                          ),
                       ],
-                      onChanged: (value) {
-                        if (value == _selectedWarehouseId) return;
-                        setState(() => _selectedWarehouseId = value);
-                        _loadInventorySummary();
-                      },
+                      onChanged: _onAdminLocationChanged,
                     ),
                   ],
                 const SizedBox(height: 24),
@@ -690,11 +978,16 @@ class _HomeScreenState extends State<HomeScreen> {
                     tooltip: 'Actualizar inventario',
                     icon: const Icon(Icons.refresh),
                     color: AppTheme.navy,
-                    onPressed: _isLoadingSummary
+                    onPressed: (_isLoadingSummary && !_storeMode)
                         ? null
                         : () {
-                      _loadInventorySummary();
-                      _loadPendingOrders();
+                      if (_storeMode) {
+                        _loadPendingRestocks();
+                      } else {
+                        _loadInventorySummary();
+                        _loadPendingOrders();
+                        _loadStores();
+                      }
                     },
                   ),
                 ],
@@ -702,7 +995,9 @@ class _HomeScreenState extends State<HomeScreen> {
 
               const SizedBox(height: 12),
 
-              if (_isLoadingSummary)
+              if (_storeMode)
+                _buildRestocksSummary(canSeeOrders)
+              else if (_isLoadingSummary)
                 const Center(
                   child: Padding(
                     padding: EdgeInsets.all(20),
@@ -710,50 +1005,50 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )
               else if (_summaryError != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'No se pudo cargar el resumen de inventario.',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _summaryError!,
-                      style: TextStyle(color: Colors.grey.shade700),
-                    ),
-                    TextButton(
-                      onPressed: _loadInventorySummary,
-                      child: const Text('Reintentar'),
-                    ),
-                  ],
-                )
-              else ...[
-                  Row(
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      if (canSeeOrders) ...[
-                        Expanded(
-                          child: _SummaryCard(
-                            icon: Icons.receipt_long_outlined,
-                            title: 'Órdenes pendientes',
-                            value: pendingValue,
-                            onTap: () =>
-                                _openAndRefresh(const PurchaseOrdersScreen()),
-                          ),
-                        ),
-                        const SizedBox(width: 12),
-                      ],
-                      Expanded(
-                        child: _SummaryCard(
-                          icon: Icons.warning_amber_rounded,
-                          title: 'Alertas',
-                          value: '$_totalStockAlerts',
-                          onTap: _openInventory,
-                        ),
+                      const Text(
+                        'No se pudo cargar el resumen de inventario.',
+                        style: TextStyle(color: Colors.red),
+                      ),
+                      const SizedBox(height: 8),
+                      Text(
+                        _summaryError!,
+                        style: TextStyle(color: Colors.grey.shade700),
+                      ),
+                      TextButton(
+                        onPressed: _loadInventorySummary,
+                        child: const Text('Reintentar'),
                       ),
                     ],
-                  ),
-                ],
+                  )
+                else ...[
+                    Row(
+                      children: [
+                        if (canSeeOrders) ...[
+                          Expanded(
+                            child: _SummaryCard(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'Órdenes pendientes',
+                              value: pendingValue,
+                              onTap: () =>
+                                  _openAndRefresh(const PurchaseOrdersScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: _SummaryCard(
+                            icon: Icons.warning_amber_rounded,
+                            title: 'Alertas',
+                            value: '$_totalStockAlerts',
+                            onTap: _openInventory,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
             ],
           ),
         ),
