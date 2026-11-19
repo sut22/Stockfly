@@ -443,18 +443,26 @@ class _WarehouseMovementsScreenState
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.swap_vert),
               ),
-              items: const [
+              items: [
                 DropdownMenuItem(
                   value: 'entry',
                   child: Text('Entrada'),
                 ),
                 DropdownMenuItem(
                   value: 'exit',
-                  child: Text('Salida'),
+                  child: Container (
+                    color: Colors.redAccent.shade100 ,
+                    padding: EdgeInsets.all ( 8.0 ) ,
+                    child: Text ( 'Salida' ) ,
+                  ),
                 ),
                 DropdownMenuItem(
                   value: 'waste',
                   child: Text('Merma'),
+                ),
+                DropdownMenuItem(
+                  value: 'override',
+                  child: Text('Acualización por conteo manual')
                 ),
               ],
               onChanged: (value) {

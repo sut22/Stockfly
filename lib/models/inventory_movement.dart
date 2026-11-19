@@ -2,6 +2,7 @@ enum MovementType {
   entry,
   exit,
   waste,
+  override,
 }
 
 enum MovementStatus {
@@ -67,6 +68,8 @@ class InventoryMovement {
         return MovementType.exit;
       case 'waste':
         return MovementType.waste;
+      case 'override' :
+          return MovementType.override ;
       default:
         throw ArgumentError(
           'Tipo de movimiento no válido: $value',
@@ -105,18 +108,23 @@ class InventoryMovement {
     return '${ hour }:${ minute } | ${ weekdayNames [ weekday - 1 ] } ${ dayNumber } ${ monthNames [ month - 1 ] } ${ year }' ;
   }
 
-  static String GetDateDay ( DateTime createAt )
-  {
-    final int weekday = createAt.weekday ;
-    final int month = createAt.month ;
-    final int dayNumber = createAt.day ;
-    final int year = createAt.year ;
+  static String GetDateDay(DateTime createAt) {
+    // Convert the UTC database time to the user's local device timezone
+    final localDate = createAt.toLocal();
 
-    List < String > weekdayNames = [ "Lunes" , "Martes" , "Miércoles" , "Jueves" , "Viernes" , "Sábado" , "Domingo" ] ;
-    List < String > monthNames = [ "Enero" , "Febrero" , "Marzo" , "Abril" , "Mayo" , "Junio" , "Julio" , "Agosto" ,
-      "Sepiembre" , "Octubre" , "Noviembre" , "Diciembre" ] ;
+    final int weekday = localDate.weekday;
+    final int month = localDate.month;
+    final int dayNumber = localDate.day; // Removed the hazardous - 1
+    final int year = localDate.year;
 
-    //  Lunes 24 de Mayo, 2026
-    return '${ weekdayNames [ weekday - 1 ] } ${ dayNumber } de ${ monthNames [ month - 1 ] }, ${ year }' ;
+    List<String> weekdayNames = [
+      "", "Lunes", "Martes", "Miércoles", "Jueves", "Viernes", "Sábado", "Domingo"
+    ];
+    List<String> monthNames = [
+      "", "Enero", "Febrero", "Marzo", "Abril", "Mayo", "Junio", "Julio", "Agosto",
+      "Septiembre", "Octubre", "Noviembre", "Diciembre"
+    ];
+
+    return '${weekdayNames[weekday]} $dayNumber de ${monthNames[month]}, $year';
   }
 }

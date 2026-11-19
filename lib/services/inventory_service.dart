@@ -50,4 +50,27 @@ class InventoryService {
       throw Exception('Error updating inventory settings: $e');
     }
   }
+
+  Future<void> overrideInventoryCountWarehouse({
+    required String organizationId,
+    required String warehouseId,
+    required String productId,
+    required double newAmount,
+    String? description,
+  }) async {
+    try {
+      await _client.rpc(
+        'override_inventory_count_warehouse',
+        params: {
+          'p_organization_id': organizationId,
+          'p_warehouse_id': warehouseId,
+          'p_product_id': productId,
+          'p_new_amount': newAmount,
+          'p_reason': description,
+        },
+      );
+    } catch (e) {
+      throw Exception('Error updating inventory count: $e');
+    }
+  }
 }

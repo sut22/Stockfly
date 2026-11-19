@@ -77,6 +77,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       case MovementType.entry : return 'Entrada' ;
       case MovementType.exit : return 'Salida' ;
       case MovementType.waste : return 'Merma' ;
+      case MovementType.override : return 'Conteo Manual' ;
     }
   }
 
@@ -85,6 +86,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       case MovementType.entry : return Icons.arrow_downward_rounded ;
       case MovementType.exit : return Icons.arrow_upward_rounded ;
       case MovementType.waste : return Icons.delete_outline_rounded ;
+      case MovementType.override : return Icons.refresh ;
     }
   }
 
@@ -93,6 +95,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       case MovementType.entry : return Colors.green ;
       case MovementType.exit : return Colors.orange ;
       case MovementType.waste : return Colors.red ;
+      case MovementType.override : return Colors.purple ;
     }
   }
 
@@ -267,6 +270,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
     );
   }
+
 
   Container _buildMovementCard(InventoryMovement movement, ProductInfo product, Color movementColor, Map<String, String> warehouses, bool canManage,) {
 
