@@ -17,6 +17,7 @@ import '../../services/organization_service.dart';
 import '../../services/product_service.dart';
 import 'barcode_scanner_screen.dart';
 import 'delete_products_dialog.dart';
+import 'product_audit_screen.dart';
 
 class ProductFormScreen extends StatefulWidget {
   final Product? readingProduct ; // argumento opcional, si no es null, se entra en modo edicion
@@ -60,6 +61,13 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
 
   /// Solo sysadmin y jefe de planta pueden eliminar, y solo en modo edición.
   bool get _canDelete {
+    if (!_onEditMode) return false;
+    final role = context.read<AuthProvider>().profile?.role;
+    return role == AppRole.sysadmin || role == AppRole.jefePlanta;
+  }
+
+  /// Solo sysadmin y jefe de planta ven el historial de auditoría.
+  bool get _canAudit {
     if (!_onEditMode) return false;
     final role = context.read<AuthProvider>().profile?.role;
     return role == AppRole.sysadmin || role == AppRole.jefePlanta;
@@ -589,6 +597,22 @@ class _ProductFormScreenState extends State<ProductFormScreen> {
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
         actions: [
+          if (_canAudit)
+            IconButton(
+              tooltip: 'Historial de movimientos',
+              icon: const Icon(Icons.history),
+              onPressed: () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProductAuditScreen(
+                    productId: widget.readingProduct!.id,
+                    productName: widget.readingProduct!.name,
+                    productSku: widget.readingProduct!.sku,
+                    organizationId: widget.readingProduct!.organizationId,
+                  ),
+                ),
+              ),
+            ),
           if (_canDelete)
             IconButton(
               tooltip: 'Eliminar producto',

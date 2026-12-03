@@ -69,7 +69,7 @@ class InventoryMovement {
       case 'waste':
         return MovementType.waste;
       case 'override' :
-          return MovementType.override ;
+        return MovementType.override ;
       default:
         throw ArgumentError(
           'Tipo de movimiento no válido: $value',
@@ -92,20 +92,28 @@ class InventoryMovement {
     }
   }
 
-  static String GetDateComplete ( DateTime createAt )
-  {
-    final int weekday = createAt.weekday ;
-    final int month = createAt.month ;
-    final int dayNumber = createAt.day ;
-    final int hour = createAt.hour ;
-    final int minute = createAt.minute ;
-    final int year = createAt.year ;
+  static String GetDateComplete(DateTime createAt) {
+    final d = createAt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
 
-    List < String > weekdayNames = [ "Lun" , "Mar" , "Mie" , "Jue" , "Vie" , "Sab" , "Dom" ] ;
-    List < String > monthNames = [ "Ene" , "Feb" , "Mar" , "Abr" , "May" , "Jun" , "Jul" , "Ago" , "Sep" , "Oct" , "Nov" , "Dic" ] ;
+    const weekdayNames = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"];
+    const monthNames = [
+      "Ene", "Feb", "Mar", "Abr", "May", "Jun",
+      "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"
+    ];
 
-    //  20:50 | Lun 24 May 2026
-    return '${ hour }:${ minute } | ${ weekdayNames [ weekday - 1 ] } ${ dayNumber } ${ monthNames [ month - 1 ] } ${ year }' ;
+    // 20:05 | Lun 24 May 2026
+    return '${two(d.hour)}:${two(d.minute)} | '
+        '${weekdayNames[d.weekday - 1]} ${d.day} ${monthNames[d.month - 1]} ${d.year}';
+  }
+
+  /// dd/MM/yyyy HH:mm:ss en hora local (para auditoría).
+  static String GetDateExact(DateTime createAt) {
+    final d = createAt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+
+    return '${two(d.day)}/${two(d.month)}/${d.year} '
+        '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
   }
 
   static String GetDateDay(DateTime createAt) {
