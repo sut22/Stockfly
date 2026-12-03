@@ -22,6 +22,7 @@ import '../shelf/stores_screen.dart';
 import '../../models/shelf_models.dart';
 import '../../services/shelf_stockout_service.dart';
 import '../../services/store_service.dart';
+import '../audit/movement_audit_log_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -533,6 +534,43 @@ class _HomeScreenState extends State<HomeScreen> {
     );
   }
 
+  /// Abre la auditoría general de la organización elegida en el Inicio.
+  Future<void> _openAuditLog() async {
+    final profile = context.read<AuthProvider>().profile;
+    final isSysadmin = profile?.role == AppRole.sysadmin;
+
+    final organizationId = isSysadmin
+        ? _selectedOrganizationId
+        : (_myOrganizationId ?? profile?.organizationId);
+
+    if (organizationId == null) {
+      Navigator.of(context).pop(); // cierra el drawer
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Selecciona una organización.')),
+      );
+      return;
+    }
+
+    String? organizationName;
+
+    if (isSysadmin) {
+      for (final option in _adminWarehouseOptions) {
+        if (option['organization_id']?.toString() == organizationId) {
+          organizationName = option['organization_name']?.toString();
+          break;
+        }
+      }
+    }
+
+    await _openFromDrawer(
+      MovementAuditLogScreen(
+        organizationId: organizationId,
+        organizationName: organizationName,
+        initialWarehouseId: isSysadmin ? _selectedWarehouseId : null,
+      ),
+    );
+  }
+
   /// Cierra el drawer y luego la sesión.
   Future<void> _signOutFromDrawer(AuthProvider authProvider) async {
     Navigator.of(context).pop(); // cierra el drawer
@@ -691,6 +729,12 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.people_outline,
               title: 'Gestión de usuarios',
               onTap: () => _openFromDrawer(const UsersScreen()),
+            ),
+          if (isSysadmin || isJefePlanta)
+            _DrawerEntry(
+              icon: Icons.manage_search,
+              title: 'Auditoría de movimientos',
+              onTap: _openAuditLog,
             ),
           if (isSysadmin)
             _DrawerEntry(

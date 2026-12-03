@@ -1,4 +1,3 @@
-
 import 'package:flutter/material.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../services/warehouse_movements_service.dart';
@@ -166,6 +165,15 @@ class _WarehouseMovementsScreenState
           content: Text(
             'Selecciona almacén, producto y una cantidad válida',
           ),
+        ),
+      );
+      return;
+    }
+
+    if (_notesController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('La justificación es obligatoria.'),
         ),
       );
       return;
@@ -424,13 +432,13 @@ class _WarehouseMovementsScreenState
                       ),
                     );
                   }).toList(),
-                    onChanged: _selectedCategoryId == null
-                        ? null
-                        : (value) {
-                      setState(() {
-                        _selectedProductId = value;
-                      });
-                    },
+                  onChanged: _selectedCategoryId == null
+                      ? null
+                      : (value) {
+                    setState(() {
+                      _selectedProductId = value;
+                    });
+                  },
                 );
               },
             ),
@@ -461,8 +469,8 @@ class _WarehouseMovementsScreenState
                   child: Text('Merma'),
                 ),
                 DropdownMenuItem(
-                  value: 'override',
-                  child: Text('Acualización por conteo manual')
+                    value: 'override',
+                    child: Text('Actualización por conteo manual')
                 ),
               ],
               onChanged: (value) {
@@ -491,7 +499,7 @@ class _WarehouseMovementsScreenState
               controller: _notesController,
               maxLines: 3,
               decoration: const InputDecoration(
-                labelText: 'Observaciones (opcional)',
+                labelText: 'Justificación (obligatoria)',
                 border: OutlineInputBorder(),
                 prefixIcon: Icon(Icons.notes),
               ),
