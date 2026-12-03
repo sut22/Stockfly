@@ -23,6 +23,7 @@ import '../../models/shelf_models.dart';
 import '../../services/shelf_stockout_service.dart';
 import '../../services/store_service.dart';
 import '../audit/movement_audit_log_screen.dart';
+import '../sales/counter_sale_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -715,6 +716,12 @@ class _HomeScreenState extends State<HomeScreen> {
               icon: Icons.sell_outlined,
               title: 'Tiendas y precios',
               onTap: () => _openFromDrawer(const StoresScreen()),
+            ),
+          if (isSysadmin || isJefePlanta || isAlmacenero)
+            _DrawerEntry(
+              icon: Icons.point_of_sale,
+              title: 'Venta de mostrador',
+              onTap: () => _openFromDrawer(const CounterSaleScreen()),
             ),
         ],
       ),
