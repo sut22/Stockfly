@@ -47,14 +47,63 @@ class CounterSaleService {
     return map['sale_id'].toString();
   }
 
+  /// Comprobante con detalle, cantidades devueltas e historial de devoluciones.
   Future<SaleReceipt> getReceipt(String saleId) async {
-    final data = await _client
-        .from('sales')
-        .select('*, sale_items(*), stores(name, address, issuer_name, issuer_ruc)')
-        .eq('id', saleId)
-        .single();
+    final data = await _client.rpc(
+      'get_sale_detail',
+      params: {'p_sale_id': saleId},
+    );
 
-    return SaleReceipt.fromMap(data);
+    return SaleReceipt.fromMap(Map<String, dynamic>.from(data as Map));
+  }
+
+  /// [toExclusive]: límite superior exclusivo (día siguiente a las 00:00).
+  Future<List<SaleSummary>> getHistory({
+    required String storeId,
+    DateTime? from,
+    DateTime? toExclusive,
+    String? search,
+    String? status,
+    int limit = 50,
+    int offset = 0,
+  }) async {
+    final response = await _client.rpc(
+      'get_sales_history',
+      params: {
+        'p_store_id': storeId,
+        'p_from': from?.toUtc().toIso8601String(),
+        'p_to': toExclusive?.toUtc().toIso8601String(),
+        'p_search': (search == null || search.isEmpty) ? null : search,
+        'p_status': status,
+        'p_limit': limit,
+        'p_offset': offset,
+      },
+    );
+
+    return (response as List)
+        .map((r) => SaleSummary.fromMap(Map<String, dynamic>.from(r)))
+        .toList();
+  }
+
+  /// [items] null = anular la venta completa.
+  /// Con items: [{sale_item_id, quantity}] = devolución parcial.
+  /// Devuelve el total reembolsado.
+  Future<double> processReturn({
+    required String saleId,
+    required String reason,
+    List<Map<String, dynamic>>? items,
+  }) async {
+    final response = await _client.rpc(
+      'process_sale_return',
+      params: {
+        'p_sale_id': saleId,
+        'p_items': items,
+        'p_reason': reason,
+      },
+    );
+
+    final map = Map<String, dynamic>.from(response as Map);
+    return (map['refund_total'] as num?)?.toDouble() ?? 0;
   }
 
   static String friendlyError(Object e) =>

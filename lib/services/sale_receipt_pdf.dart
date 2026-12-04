@@ -84,6 +84,10 @@ class SaleReceiptPdf {
             pw.Text(s.fullNumber,
                 textAlign: pw.TextAlign.center,
                 style: pw.TextStyle(fontSize: 10, fontWeight: pw.FontWeight.bold)),
+            if (s.isVoided)
+              pw.Text('*** ANULADO ***',
+                  textAlign: pw.TextAlign.center,
+                  style: pw.TextStyle(fontSize: 12, fontWeight: pw.FontWeight.bold)),
             pw.Text('Documento interno, sin validez tributaria',
                 textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 6)),
             pw.SizedBox(height: 4),
@@ -115,6 +119,7 @@ class SaleReceiptPdf {
             divider,
             row('Pago (${s.payment.label})', _money(s.amountReceived)),
             if (s.changeAmount > 0) row('Vuelto', _money(s.changeAmount)),
+            if (s.refundedTotal > 0) row('Total devuelto', _money(s.refundedTotal)),
             pw.SizedBox(height: 6),
             pw.Text('¡Gracias por su compra!',
                 textAlign: pw.TextAlign.center, style: const pw.TextStyle(fontSize: 8)),
