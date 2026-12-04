@@ -659,17 +659,21 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
 
     // La venta YA quedó registrada. Si falla el comprobante, no se reintenta.
     SaleReceipt? receipt;
+    String? receiptError;
     try {
       receipt = await widget.service.getReceipt(saleId);
-    } catch (_) {}
+    } catch (e) {
+      receiptError = CounterSaleService.friendlyError(e);
+      debugPrint('ERROR COMPROBANTE: $e');
+    }
 
     if (!mounted) return;
-    await _showSuccess(receipt);
+    await _showSuccess(receipt, receiptError);
     if (!mounted) return;
     Navigator.pop(context, true);
   }
 
-  Future<void> _showSuccess(SaleReceipt? receipt) {
+  Future<void> _showSuccess(SaleReceipt? receipt, [String? receiptError]) {
     return showDialog<void>(
       context: context,
       barrierDismissible: false,
