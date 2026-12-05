@@ -641,6 +641,7 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool isSysadmin,
     required bool isJefePlanta,
     required bool isAlmacenero,
+    required bool isVendedor,
   }) {
     final items = <Widget>[
       // PRODUCTOS
@@ -712,23 +713,23 @@ class _HomeScreenState extends State<HomeScreen> {
               title: 'Reposiciones pendientes',
               onTap: () => _openFromDrawer(const PendingRestocksScreen()),
             ),
-          if (isSysadmin)
-            _DrawerEntry(
-              icon: Icons.sell_outlined,
-              title: 'Tiendas y precios',
-              onTap: () => _openFromDrawer(const StoresScreen()),
-            ),
-          if (isSysadmin || isJefePlanta || isAlmacenero)
+          if (isSysadmin || isJefePlanta || isAlmacenero || isVendedor)
             _DrawerEntry(
               icon: Icons.point_of_sale,
               title: 'Venta de mostrador',
               onTap: () => _openFromDrawer(const CounterSaleScreen()),
             ),
-          if (isSysadmin || isJefePlanta || isAlmacenero)
+          if (isSysadmin || isJefePlanta || isAlmacenero || isVendedor)
             _DrawerEntry(
               icon: Icons.receipt_long_outlined,
               title: 'Historial de ventas',
               onTap: () => _openFromDrawer(const SalesHistoryScreen()),
+            ),
+          if (isSysadmin)
+            _DrawerEntry(
+              icon: Icons.sell_outlined,
+              title: 'Tiendas y precios',
+              onTap: () => _openFromDrawer(const StoresScreen()),
             ),
         ],
       ),
@@ -813,9 +814,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final authProvider = context.watch<AuthProvider>();
     final profile = authProvider.profile;
 
-    final isSysadmin = profile?.role == AppRole.sysadmin;
-    final isJefePlanta = profile?.role == AppRole.jefePlanta;
-    final isAlmacenero = profile?.role == AppRole.almacenero;
+    final isSysadmin = profile?.has(AppRole.sysadmin) ?? false;
+    final isJefePlanta = profile?.has(AppRole.jefePlanta) ?? false;
+    final isAlmacenero = profile?.has(AppRole.almacenero) ?? false;
+    final isVendedor = profile?.has(AppRole.vendedor) ?? false;
     final canSeeOrders = isSysadmin || isJefePlanta || isAlmacenero;
 
     final pendingValue = _pendingOrdersError
@@ -881,6 +883,7 @@ class _HomeScreenState extends State<HomeScreen> {
         isSysadmin: isSysadmin,
         isJefePlanta: isJefePlanta,
         isAlmacenero: isAlmacenero,
+        isVendedor: isVendedor,
       ),
       body: SafeArea(
         child: SingleChildScrollView(

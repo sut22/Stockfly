@@ -5,6 +5,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/app_profile.dart';
 import '../../models/shelf_models.dart';
+import '../../providers/auth_provider.dart';
 import '../../providers/users_provider.dart';
 import '../../services/admin_service.dart';
 import '../../services/store_service.dart';
@@ -85,8 +86,14 @@ class _UsersScreenState extends State<UsersScreen> {
     return null;
   }
 
-  static bool _usesStore(AppRole role) =>
-      role == AppRole.jefePlanta || role == AppRole.almacenero;
+  /// Roles que operan sobre una tienda/almacén asignados.
+  static bool _usesStore(Set<AppRole> roles) =>
+      roles.contains(AppRole.jefePlanta) ||
+          roles.contains(AppRole.almacenero) ||
+          roles.contains(AppRole.vendedor);
+
+  static bool _sameRoles(Set<AppRole> a, Set<AppRole> b) =>
+      a.length == b.length && a.containsAll(b);
 
   @override
   Widget build(BuildContext context) {
@@ -97,24 +104,24 @@ class _UsersScreenState extends State<UsersScreen> {
       appBar: AppBar(
         title: const Text(
           'Gestión de usuarios',
-          style: TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
       ),
-      floatingActionButton: FloatingActionButton.extended(
+      floatingActionButton:
+      (context.watch<AuthProvider>().profile?.has(AppRole.sysadmin) ??
+          false)
+          ? FloatingActionButton.extended(
         backgroundColor: AppTheme.green,
         foregroundColor: Colors.white,
         onPressed: () => _showCreateUserDialog(context),
         icon: const Icon(Icons.person_add),
         label: const Text('Crear usuario'),
-      ),
-      body: provider.isLoading
-          ? const Center(
-        child: CircularProgressIndicator(),
       )
+          : null,
+      body: provider.isLoading
+          ? const Center(child: CircularProgressIndicator())
           : provider.error != null
           ? Center(
         child: Padding(
@@ -126,20 +133,11 @@ class _UsersScreenState extends State<UsersScreen> {
         ),
       )
           : provider.profiles.isEmpty
-          ? const Center(
-        child: Text(
-          'No hay usuarios registrados.',
-        ),
-      )
+          ? const Center(child: Text('No hay usuarios registrados.'))
           : RefreshIndicator(
         onRefresh: provider.loadProfiles,
         child: ListView.builder(
-          padding: const EdgeInsets.fromLTRB(
-            16,
-            16,
-            16,
-            90,
-          ),
+          padding: const EdgeInsets.fromLTRB(16, 16, 16, 90),
           itemCount: provider.profiles.length,
           itemBuilder: (context, index) {
             final profile = provider.profiles[index];
@@ -148,16 +146,17 @@ class _UsersScreenState extends State<UsersScreen> {
               profile: profile,
               storeName: _storeName(profile.storeId),
               warehouseName: _warehouseName(profile.id),
-              onEdit: () => _showEditDialog(
-                context,
-                profile,
-              ),
+              onEdit: () => _showEditDialog(context, profile),
             );
           },
         ),
       ),
     );
   }
+
+  // -----------------------------------------------------------------------
+  // CREAR USUARIO (rol inicial; los tags extra se agregan al editar)
+  // -----------------------------------------------------------------------
 
   Future<void> _showCreateUserDialog(BuildContext context) async {
     final nameController = TextEditingController();
@@ -178,9 +177,7 @@ class _UsersScreenState extends State<UsersScreen> {
             return AlertDialog(
               title: const Text(
                 'Crear usuario corporativo',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                ),
+                style: TextStyle(fontWeight: FontWeight.bold),
               ),
               content: SingleChildScrollView(
                 child: Column(
@@ -239,17 +236,16 @@ class _UsersScreenState extends State<UsersScreen> {
                     DropdownButtonFormField<AppRole>(
                       initialValue: selectedRole,
                       decoration: const InputDecoration(
-                        labelText: 'Rol',
+                        labelText: 'Rol inicial',
                         prefixIcon: Icon(Icons.badge_outlined),
+                        helperText: 'Podrás agregar más roles al editarlo.',
                       ),
-                      items: AppRole.values
-                          .where(
-                            (role) => role != AppRole.sysadmin,
-                      )
+                      items: kAppRolePriority
+                          .where((role) => role != AppRole.sysadmin)
                           .map(
                             (role) => DropdownMenuItem(
                           value: role,
-                          child: Text(_roleLabel(role)),
+                          child: Text(role.label),
                         ),
                       )
                           .toList(),
@@ -257,9 +253,7 @@ class _UsersScreenState extends State<UsersScreen> {
                           ? null
                           : (value) {
                         if (value != null) {
-                          setDialogState(() {
-                            selectedRole = value;
-                          });
+                          setDialogState(() => selectedRole = value);
                         }
                       },
                     ),
@@ -268,11 +262,8 @@ class _UsersScreenState extends State<UsersScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: isCreating
-                      ? null
-                      : () {
-                    Navigator.pop(dialogContext);
-                  },
+                  onPressed:
+                  isCreating ? null : () => Navigator.pop(dialogContext),
                   child: const Text('Cancelar'),
                 ),
                 ElevatedButton(
@@ -281,8 +272,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       : () async {
                     final name = nameController.text.trim();
                     final email = emailController.text.trim();
-                    final password =
-                    passwordController.text.trim();
+                    final password = passwordController.text.trim();
                     final organization =
                     organizationController.text.trim();
 
@@ -292,9 +282,7 @@ class _UsersScreenState extends State<UsersScreen> {
                         organization.isEmpty) {
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text(
-                            'Completa todos los campos.',
-                          ),
+                          content: Text('Completa todos los campos.'),
                         ),
                       );
                       return;
@@ -311,9 +299,7 @@ class _UsersScreenState extends State<UsersScreen> {
                       return;
                     }
 
-                    setDialogState(() {
-                      isCreating = true;
-                    });
+                    setDialogState(() => isCreating = true);
 
                     try {
                       await context
@@ -323,38 +309,30 @@ class _UsersScreenState extends State<UsersScreen> {
                         password: password,
                         fullName: name,
                         organizationName: organization,
-                        role: _roleValue(selectedRole),
+                        role: selectedRole.value,
                       );
 
                       if (!context.mounted) return;
 
                       Navigator.pop(dialogContext);
 
-                      await context
-                          .read<UsersProvider>()
-                          .loadProfiles();
+                      await context.read<UsersProvider>().loadProfiles();
 
                       if (!context.mounted) return;
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         const SnackBar(
-                          content: Text(
-                            'Usuario creado correctamente.',
-                          ),
+                          content: Text('Usuario creado correctamente.'),
                         ),
                       );
                     } catch (e) {
-                      setDialogState(() {
-                        isCreating = false;
-                      });
+                      setDialogState(() => isCreating = false);
 
                       if (!context.mounted) return;
 
                       ScaffoldMessenger.of(context).showSnackBar(
                         SnackBar(
-                          content: Text(
-                            'No se pudo crear el usuario: $e',
-                          ),
+                          content: Text('No se pudo crear el usuario: $e'),
                         ),
                       );
                     }
@@ -383,19 +361,34 @@ class _UsersScreenState extends State<UsersScreen> {
     organizationController.dispose();
   }
 
+  // -----------------------------------------------------------------------
+  // EDITAR USUARIO (roles como tags)
+  // -----------------------------------------------------------------------
+
   Future<void> _showEditDialog(
       BuildContext context,
       AppProfile profile,
       ) async {
     final usersProvider = context.read<UsersProvider>();
-    final nameController = TextEditingController(
-      text: profile.fullName,
-    );
+    final me = context.read<AuthProvider>().profile;
 
-    var selectedRole = profile.role;
+    final iAmSysadmin = me?.has(AppRole.sysadmin) ?? false;
+    final isSelf = me?.id == profile.id;
+    final targetIsSysadmin = profile.has(AppRole.sysadmin);
+
+    // Quién puede cambiar los roles de este usuario (el servidor lo vuelve a
+    // validar): nadie edita a un sysadmin ni a sí mismo; un jefe de planta
+    // tampoco edita a otro jefe de planta.
+    final rolesLocked = targetIsSysadmin ||
+        isSelf ||
+        (!iAmSysadmin && profile.has(AppRole.jefePlanta));
+
+    final nameController = TextEditingController(text: profile.fullName);
+
+    final originalRoles = profile.allRoles;
+    var selectedRoles = <AppRole>{...originalRoles};
     var selectedStatus = profile.status;
 
-    // Tiendas de la organización del usuario (la RLS ya limita la lista).
     final orgStores = _stores
         .where((s) =>
     profile.organizationId == null ||
@@ -405,7 +398,6 @@ class _UsersScreenState extends State<UsersScreen> {
     String? selectedStoreId =
     orgStores.any((s) => s.id == profile.storeId) ? profile.storeId : null;
 
-    // Almacenes de la organización del usuario.
     final orgWarehouses = _warehouses
         .where((w) =>
     profile.organizationId == null ||
@@ -424,66 +416,94 @@ class _UsersScreenState extends State<UsersScreen> {
       builder: (dialogContext) {
         return StatefulBuilder(
           builder: (context, setDialogState) {
+            final usesStore = _usesStore(selectedRoles);
+
             return AlertDialog(
               title: const Text('Editar usuario'),
               content: SingleChildScrollView(
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
                     TextField(
                       controller: nameController,
+                      enabled: iAmSysadmin,
                       decoration: const InputDecoration(
                         labelText: 'Nombre completo',
                       ),
                     ),
                     const SizedBox(height: 16),
-                    DropdownButtonFormField<AppRole>(
-                      initialValue: selectedRole,
-                      decoration: const InputDecoration(
-                        labelText: 'Rol',
+                    const Text(
+                      'Roles',
+                      style: TextStyle(
+                        fontWeight: FontWeight.bold,
+                        color: AppTheme.navy,
                       ),
-                      items: AppRole.values
-                          .where(
-                            (role) => role != AppRole.sysadmin,
-                      )
-                          .map(
-                            (role) => DropdownMenuItem(
-                          value: role,
-                          child: Text(_roleLabel(role)),
+                    ),
+                    const SizedBox(height: 4),
+                    if (rolesLocked)
+                      Padding(
+                        padding: const EdgeInsets.only(bottom: 8),
+                        child: Text(
+                          targetIsSysadmin
+                              ? 'Los roles de un sysadmin no se editan.'
+                              : (isSelf
+                              ? 'No puedes modificar tus propios roles.'
+                              : 'Solo el administrador puede modificar a un jefe de planta.'),
+                          style: TextStyle(
+                            color: Colors.grey.shade700,
+                            fontSize: 13,
+                          ),
                         ),
-                      )
-                          .toList(),
-                      onChanged: (value) {
-                        if (value != null) {
-                          setDialogState(() {
-                            selectedRole = value;
-                          });
-                        }
-                      },
+                      ),
+                    Wrap(
+                      spacing: 8,
+                      runSpacing: 4,
+                      children: [
+                        if (targetIsSysadmin)
+                          const Chip(label: Text('Sysadmin')),
+                        for (final role in kAppRolePriority)
+                          if (role != AppRole.sysadmin)
+                            FilterChip(
+                              label: Text(role.label),
+                              selected: selectedRoles.contains(role),
+                              onSelected: (rolesLocked ||
+                                  (role == AppRole.jefePlanta &&
+                                      !iAmSysadmin))
+                                  ? null
+                                  : (on) {
+                                setDialogState(() {
+                                  if (on) {
+                                    selectedRoles.add(role);
+                                  } else {
+                                    selectedRoles.remove(role);
+                                  }
+                                });
+                              },
+                            ),
+                      ],
                     ),
                     const SizedBox(height: 16),
                     DropdownButtonFormField<AccountStatus>(
                       initialValue: selectedStatus,
-                      decoration: const InputDecoration(
-                        labelText: 'Estado',
-                      ),
+                      decoration: const InputDecoration(labelText: 'Estado'),
                       items: AccountStatus.values
                           .map(
                             (status) => DropdownMenuItem(
                           value: status,
-                          child: Text(_statusLabel(status)),
+                          child: Text(status.label),
                         ),
                       )
                           .toList(),
-                      onChanged: (value) {
+                      onChanged: iAmSysadmin
+                          ? (value) {
                         if (value != null) {
-                          setDialogState(() {
-                            selectedStatus = value;
-                          });
+                          setDialogState(() => selectedStatus = value);
                         }
-                      },
+                      }
+                          : null,
                     ),
-                    if (_usesStore(selectedRole)) ...[
+                    if (usesStore) ...[
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String?>(
                         initialValue: selectedStoreId,
@@ -504,11 +524,10 @@ class _UsersScreenState extends State<UsersScreen> {
                                   overflow: TextOverflow.ellipsis),
                             ),
                         ],
-                        onChanged: (value) {
-                          setDialogState(() {
-                            selectedStoreId = value;
-                          });
-                        },
+                        onChanged: iAmSysadmin
+                            ? (value) =>
+                            setDialogState(() => selectedStoreId = value)
+                            : null,
                       ),
                       const SizedBox(height: 16),
                       DropdownButtonFormField<String?>(
@@ -530,11 +549,10 @@ class _UsersScreenState extends State<UsersScreen> {
                                   overflow: TextOverflow.ellipsis),
                             ),
                         ],
-                        onChanged: (value) {
-                          setDialogState(() {
-                            selectedWarehouseId = value;
-                          });
-                        },
+                        onChanged: iAmSysadmin
+                            ? (value) => setDialogState(
+                                () => selectedWarehouseId = value)
+                            : null,
                       ),
                     ],
                   ],
@@ -542,51 +560,65 @@ class _UsersScreenState extends State<UsersScreen> {
               ),
               actions: [
                 TextButton(
-                  onPressed: () {
-                    Navigator.pop(dialogContext, false);
-                  },
+                  onPressed: () => Navigator.pop(dialogContext, false),
                   child: const Text('Cancelar'),
                 ),
                 ElevatedButton(
                   onPressed: () async {
-                    final usesStore = _usesStore(selectedRole);
+                    if (selectedRoles.isEmpty && !targetIsSysadmin) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Selecciona al menos un rol.'),
+                        ),
+                      );
+                      return;
+                    }
+
+                    final usesStoreNow = _usesStore(selectedRoles);
 
                     try {
-                      await context.read<UsersProvider>().updateProfile(
-                        profile.id,
-                        fullName: nameController.text.trim(),
-                        role: selectedRole,
-                        status: selectedStatus,
-                        storeId: usesStore ? selectedStoreId : null,
-                        clearStore: !usesStore || selectedStoreId == null,
-                      );
+                      // 1) Datos generales (solo sysadmin, por la RLS de profiles)
+                      if (iAmSysadmin) {
+                        await usersProvider.updateProfile(
+                          profile.id,
+                          fullName: nameController.text.trim(),
+                          status: selectedStatus,
+                          storeId: usesStoreNow ? selectedStoreId : null,
+                          clearStore: !usesStoreNow || selectedStoreId == null,
+                        );
 
-                      // Almacén: se guarda aparte (tabla user_warehouses).
-                      final newWarehouseId =
-                      usesStore ? selectedWarehouseId : null;
+                        final newWarehouseId =
+                        usesStoreNow ? selectedWarehouseId : null;
 
-                      if (newWarehouseId != originalWarehouseId) {
-                        try {
-                          await WarehouseAssignmentService(
-                            Supabase.instance.client,
-                          ).setWarehouse(
-                            userId: profile.id,
-                            warehouseId: newWarehouseId,
-                          );
-                          await _loadWarehouses();
-                        } catch (e) {
-                          if (context.mounted) {
-                            ScaffoldMessenger.of(context).showSnackBar(
-                              SnackBar(
-                                content: Text(
-                                  'Datos guardados, pero no se pudo asignar '
-                                      'el almacén: $e',
-                                ),
-                                backgroundColor: AppTheme.red,
-                              ),
+                        if (newWarehouseId != originalWarehouseId) {
+                          try {
+                            await WarehouseAssignmentService(
+                              Supabase.instance.client,
+                            ).setWarehouse(
+                              userId: profile.id,
+                              warehouseId: newWarehouseId,
                             );
+                            await _loadWarehouses();
+                          } catch (e) {
+                            if (context.mounted) {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  content: Text(
+                                    'Datos guardados, pero no se pudo asignar '
+                                        'el almacén: $e',
+                                  ),
+                                  backgroundColor: AppTheme.red,
+                                ),
+                              );
+                            }
                           }
                         }
+                      }
+
+                      // 2) Roles (sysadmin y jefe de planta)
+                      if (!rolesLocked &&
+                          !_sameRoles(selectedRoles, originalRoles)) {
+                        await usersProvider.setRoles(profile.id, selectedRoles);
                       }
 
                       if (dialogContext.mounted) {
@@ -616,43 +648,6 @@ class _UsersScreenState extends State<UsersScreen> {
 
     if (result == true) {
       await usersProvider.loadProfiles();
-    }
-  }
-
-  static String _roleValue(AppRole role) {
-    switch (role) {
-      case AppRole.sysadmin:
-        return 'sysadmin';
-      case AppRole.jefePlanta:
-        return 'jefe_planta';
-      case AppRole.mercaderista:
-        return 'mercaderista';
-      case AppRole.almacenero:
-        return 'almacenero';
-    }
-  }
-
-  static String _roleLabel(AppRole role) {
-    switch (role) {
-      case AppRole.sysadmin:
-        return 'Sysadmin';
-      case AppRole.jefePlanta:
-        return 'Jefe de planta';
-      case AppRole.mercaderista:
-        return 'Mercaderista';
-      case AppRole.almacenero:
-        return 'Almacenero';
-    }
-  }
-
-  static String _statusLabel(AccountStatus status) {
-    switch (status) {
-      case AccountStatus.active:
-        return 'Activo';
-      case AccountStatus.inactive:
-        return 'Inactivo';
-      case AccountStatus.blocked:
-        return 'Bloqueado';
     }
   }
 }
@@ -695,12 +690,8 @@ class _UserCard extends StatelessWidget {
           ),
         ),
         title: Text(
-          profile.fullName.isEmpty
-              ? 'Sin nombre'
-              : profile.fullName,
-          style: const TextStyle(
-            fontWeight: FontWeight.bold,
-          ),
+          profile.fullName.isEmpty ? 'Sin nombre' : profile.fullName,
+          style: const TextStyle(fontWeight: FontWeight.bold),
         ),
         subtitle: Column(
           crossAxisAlignment: CrossAxisAlignment.start,
@@ -708,20 +699,34 @@ class _UserCard extends StatelessWidget {
             const SizedBox(height: 4),
             Text(profile.email),
             const SizedBox(height: 6),
-            Row(
+            Wrap(
+              spacing: 6,
+              runSpacing: 4,
+              crossAxisAlignment: WrapCrossAlignment.center,
               children: [
-                Text(
-                  _roleLabel(profile.role),
-                  style: const TextStyle(
-                    fontWeight: FontWeight.w500,
+                for (final role in profile.sortedRoles)
+                  Container(
+                    padding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 2),
+                    decoration: BoxDecoration(
+                      color: AppTheme.navy.withValues(alpha: 0.08),
+                      borderRadius: BorderRadius.circular(10),
+                    ),
+                    child: Text(
+                      role.label,
+                      style: const TextStyle(
+                        fontSize: 12,
+                        fontWeight: FontWeight.w600,
+                        color: AppTheme.navy,
+                      ),
+                    ),
                   ),
-                ),
-                const Text(' • '),
                 Text(
-                  _statusLabel(profile.status),
+                  profile.status.label,
                   style: TextStyle(
                     color: statusColor,
                     fontWeight: FontWeight.bold,
+                    fontSize: 13,
                   ),
                 ),
               ],
@@ -759,30 +764,6 @@ class _UserCard extends StatelessWidget {
         return Colors.orange;
       case AccountStatus.blocked:
         return AppTheme.red;
-    }
-  }
-
-  static String _roleLabel(AppRole role) {
-    switch (role) {
-      case AppRole.sysadmin:
-        return 'Sysadmin';
-      case AppRole.jefePlanta:
-        return 'Jefe de planta';
-      case AppRole.mercaderista:
-        return 'Mercaderista';
-      case AppRole.almacenero:
-        return 'Almacenero';
-    }
-  }
-
-  static String _statusLabel(AccountStatus status) {
-    switch (status) {
-      case AccountStatus.active:
-        return 'Activo';
-      case AccountStatus.inactive:
-        return 'Inactivo';
-      case AccountStatus.blocked:
-        return 'Bloqueado';
     }
   }
 }

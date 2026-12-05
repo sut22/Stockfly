@@ -56,4 +56,11 @@ class UsersProvider extends ChangeNotifier {
 
     await loadProfiles();
   }
+
+  /// Reemplaza los tags de rol del usuario. Lanza la excepción del servidor
+  /// (permisos, reglas de jerarquía) para mostrarla en el diálogo.
+  Future<void> setRoles(String id, Set<AppRole> roles) async {
+    await profileService.setRoles(userId: id, roles: roles);
+    await loadProfiles();
+  }
 }
