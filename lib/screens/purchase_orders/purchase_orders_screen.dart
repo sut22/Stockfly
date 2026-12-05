@@ -100,8 +100,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   Widget build(BuildContext context) {
     final profile = context.watch<AuthProvider>().profile;
     final canReceive =
-        profile?.role == AppRole.almacenero ||
-            profile?.role == AppRole.sysadmin;
+        profile?.has(AppRole.almacenero) == true ||
+            profile?.has(AppRole.sysadmin) == true;
     final canCreate =
         profile?.role == AppRole.jefePlanta ||
             profile?.role == AppRole.sysadmin;

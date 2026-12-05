@@ -695,10 +695,10 @@ class _CheckoutScreenState extends State<_CheckoutScreen> {
             if ((receipt?.changeAmount ?? _change) > 0)
               Text('Vuelto: ${_money(receipt?.changeAmount ?? _change)}'),
             if (receipt == null)
-              const Padding(
-                padding: EdgeInsets.only(top: 8),
+              Padding(
+                padding: const EdgeInsets.only(top: 8),
                 child: Text(
-                  'No se pudo cargar el comprobante. Búscalo luego en el historial.',
+                  'No se pudo cargar el comprobante. Búscalo luego en el historial.\n${receiptError ?? ''}',
                   textAlign: TextAlign.center,
                 ),
               ),

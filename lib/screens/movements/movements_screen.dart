@@ -114,7 +114,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
   @override Widget build ( BuildContext context ) {
     final authProvider = context.watch < AuthProvider > () ;
     final profile = authProvider.profile ;
-    final canManage = profile?.role == AppRole.almacenero || profile?.role == AppRole.sysadmin ;
+    final canManage = profile?.has(AppRole.almacenero) == true || profile?.has(AppRole.sysadmin) == true ;
 
     return Scaffold (
       backgroundColor: Colors.grey.shade100 ,
@@ -353,7 +353,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
 
                       //  fecha del registro
                       Text(
-                        InventoryMovement.GetDateComplete ( movement.createdAt )
+                          InventoryMovement.GetDateComplete ( movement.createdAt )
                       ) ,
                     ],
                   ),
@@ -519,7 +519,7 @@ class _MovementsScreenState extends State<MovementsScreen> {
       ),
     );
   }
-  //#endregion
+//#endregion
 
 }
 
