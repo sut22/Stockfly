@@ -424,6 +424,15 @@ class _WarehouseMovementsScreenState extends State<WarehouseMovementsScreen> {
       return;
     }
 
+    if (_notesController.text.trim().isEmpty) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('La justificación es obligatoria.'),
+        ),
+      );
+      return;
+    }
+
     setState(() => _isSaving = true);
 
     try {

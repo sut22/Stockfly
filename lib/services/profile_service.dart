@@ -24,7 +24,9 @@ class ProfileService {
       return null;
     }
 
-    return AppProfile.fromMap(data);
+    final roles = await _rolesOf(user.id);
+
+    return AppProfile.fromMap(data, roles: roles);
   }
 
   Future<List<AppProfile>> listProfiles() async {
@@ -33,11 +35,73 @@ class ProfileService {
         .select()
         .order('full_name');
 
+    final byUser = await _allRoles();
+
     return data
         .map<AppProfile>(
-          (item) => AppProfile.fromMap(item),
+          (item) => AppProfile.fromMap(
+        item,
+        roles: byUser[item['id'] as String] ?? const {},
+      ),
     )
         .toList();
+  }
+
+  /// Tags de un usuario. Si user_roles todavía no existe o falla la lectura,
+  /// se continúa solo con el rol primario (no bloquea el inicio de sesión).
+  Future<Set<AppRole>> _rolesOf(String userId) async {
+    try {
+      final rows =
+      await _client.from('user_roles').select('role').eq('user_id', userId);
+
+      return _parse(rows);
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Future<Map<String, Set<AppRole>>> _allRoles() async {
+    try {
+      final rows = await _client.from('user_roles').select('user_id, role');
+
+      final result = <String, Set<AppRole>>{};
+
+      for (final row in rows) {
+        final role = appRoleFromString(row['role']?.toString());
+        if (role == null) continue;
+
+        result.putIfAbsent(row['user_id'] as String, () => <AppRole>{}).add(role);
+      }
+
+      return result;
+    } catch (_) {
+      return const {};
+    }
+  }
+
+  Set<AppRole> _parse(List<dynamic> rows) {
+    final out = <AppRole>{};
+
+    for (final row in rows) {
+      final role = appRoleFromString(row['role']?.toString());
+      if (role != null) out.add(role);
+    }
+
+    return out;
+  }
+
+  /// Reemplaza todos los tags del usuario (sysadmin y jefe de planta).
+  Future<void> setRoles({
+    required String userId,
+    required Set<AppRole> roles,
+  }) async {
+    await _client.rpc(
+      'set_user_roles',
+      params: {
+        'p_user_id': userId,
+        'p_roles': roles.map((r) => r.value).toList(),
+      },
+    );
   }
 
   Future<void> updateProfile({

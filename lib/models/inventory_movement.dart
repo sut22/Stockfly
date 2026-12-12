@@ -130,8 +130,18 @@ class InventoryMovement {
       "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"
     ];
 
-    return '$hour:$minute | ${weekdayNames[local.weekday - 1]} '
-        '${local.day} ${monthNames[local.month - 1]} ${local.year}';
+    // 20:05 | Lun 24 May 2026
+    return '${two(d.hour)}:${two(d.minute)} | '
+        '${weekdayNames[d.weekday - 1]} ${d.day} ${monthNames[d.month - 1]} ${d.year}';
+  }
+
+  /// dd/MM/yyyy HH:mm:ss en hora local (para auditoría).
+  static String GetDateExact(DateTime createAt) {
+    final d = createAt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
+
+    return '${two(d.day)}/${two(d.month)}/${d.year} '
+        '${two(d.hour)}:${two(d.minute)}:${two(d.second)}';
   }
 
   static String GetDateDay(DateTime createAt) {

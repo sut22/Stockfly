@@ -12,6 +12,7 @@ import '../../providers/products_provider.dart';
 import 'categories_screen.dart';
 import 'custom_fields_screen.dart';
 import 'delete_products_dialog.dart';
+import 'product_audit_screen.dart';
 import 'product_form_screen.dart';
 import 'variants_form_screen.dart';
 import 'label_printing_screen.dart';
@@ -289,7 +290,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   : 'Ver Inventario en Almacén',
               icon: Icon(_isInventoryMode
                   ? Icons.inventory_2
-                      : Icons.warehouse_outlined),
+                  : Icons.warehouse_outlined),
               onPressed: () {
                 setState(() {
                   _isInventoryMode = !_isInventoryMode;
@@ -584,10 +585,28 @@ class _ProductsScreenState extends State<ProductsScreen> {
             final productName = matchingProduct?.name ?? 'Producto ID: ${item.productId.substring(0, 8)}...';
             final productSku = matchingProduct?.sku ?? 'SKU no disponible';
 
+            final role = context.read<AuthProvider>().profile?.role;
+            final canAudit =
+                role == AppRole.sysadmin || role == AppRole.jefePlanta;
+
             return _InventoryCard(
               item: item,
               productName: productName,
               sku: productSku,
+              onOpenHistory: canAudit
+                  ? () => Navigator.push(
+                context,
+                MaterialPageRoute(
+                  builder: (_) => ProductAuditScreen(
+                    productId: item.productId,
+                    productName: matchingProduct?.name ?? productName,
+                    productSku: matchingProduct?.sku ?? productSku,
+                    organizationId: _selectedOrganizationId!,
+                    initialWarehouseId: _selectedWarehouseId,
+                  ),
+                ),
+              )
+                  : null,
               onTap: () async {
                 final updated = await Navigator.push<bool>(
                   context,
@@ -743,6 +762,7 @@ class _InventoryCard extends StatelessWidget {
   final VoidCallback onTap;
   final VoidCallback onOpenStockAlerts;
   final VoidCallback onOpenOverride;
+  final VoidCallback? onOpenHistory;
 
   const _InventoryCard({
     required this.item,
@@ -751,6 +771,7 @@ class _InventoryCard extends StatelessWidget {
     required this.onTap,
     required this.onOpenStockAlerts,
     required this.onOpenOverride,
+    this.onOpenHistory,
   });
 
   Widget _actionIconButton({
@@ -858,6 +879,15 @@ class _InventoryCard extends StatelessWidget {
                       tooltip: 'Ajustar alerta de stock',
                       onPressed: onOpenStockAlerts,
                     ),
+                    if (onOpenHistory != null) ...[
+                      const SizedBox(width: 8),
+                      _actionIconButton(
+                        context: context,
+                        icon: Icons.history,
+                        tooltip: 'Historial de movimientos',
+                        onPressed: onOpenHistory!,
+                      ),
+                    ],
                   ],
                 ),
 

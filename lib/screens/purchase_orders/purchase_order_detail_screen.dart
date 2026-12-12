@@ -6,6 +6,7 @@ import '../../models/app_profile.dart';
 import '../../models/inventory_movement.dart';
 import '../../providers/auth_provider.dart';
 import '../../services/purchase_orders_service.dart';
+import 'purchase_document_viewer_screen.dart';
 import 'receive_purchase_order_screen.dart';
 
 class PurchaseOrderDetailScreen extends StatefulWidget {
@@ -23,11 +24,10 @@ class PurchaseOrderDetailScreen extends StatefulWidget {
       _PurchaseOrderDetailScreenState();
 }
 
-class _PurchaseOrderDetailScreenState
-    extends State<PurchaseOrderDetailScreen> {
+class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
   final PurchaseOrdersService _service = PurchaseOrdersService();
   late Future<Map<String, dynamic>> _future;
-
+  bool _isOpeningReception = false;
   @override
   void initState() {
     super.initState();
@@ -40,20 +40,50 @@ class _PurchaseOrderDetailScreenState
     });
   }
 
-  Future<void> _receive(String? warehouseId) async {
-    final received = await Navigator.push<bool>(
-      context,
-      MaterialPageRoute(
-        builder: (_) => ReceivePurchaseOrderScreen(
-          orderId: widget.orderId,
-          warehouseId: warehouseId,
-          warehouseName: widget.warehouseName,
-        ),
-      ),
-    );
+  Future<void> _openReception(Map<String, dynamic> order) async {
+    if (_isOpeningReception) return;
 
-    if (received == true && mounted) {
-      _reload(); // la orden pasa a "Recibida" y el botón desaparece
+    final profile = context.read<AuthProvider>().profile;
+
+    final canReceive =
+        profile?.has(AppRole.almacenero) == true ||
+        profile?.has(AppRole.sysadmin) == true;
+
+    if (!canReceive || order['status'] != 'pending') {
+      return;
+    }
+
+    setState(() {
+      _isOpeningReception = true;
+    });
+
+    try {
+      final warehouseId =
+          order['warehouse_id']?.toString() ??
+          order['received_warehouse_id']?.toString();
+
+      final received = await Navigator.push<bool>(
+        context,
+        MaterialPageRoute(
+          builder: (_) => ReceivePurchaseOrderScreen(
+            orderId: widget.orderId,
+            warehouseId: warehouseId,
+            warehouseName: widget.warehouseName,
+          ),
+        ),
+      );
+
+      if (!mounted) return;
+
+      if (received == true) {
+        _reload();
+      }
+    } finally {
+      if (mounted) {
+        setState(() {
+          _isOpeningReception = false;
+        });
+      }
     }
   }
 
@@ -133,6 +163,12 @@ class _PurchaseOrderDetailScreenState
 
   @override
   Widget build(BuildContext context) {
+    final profile = context.watch<AuthProvider>().profile;
+
+    final canReceive =
+        profile?.has(AppRole.almacenero) == true ||
+        profile?.has(AppRole.sysadmin) == true;
+
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
@@ -154,13 +190,18 @@ class _PurchaseOrderDetailScreenState
                 child: Column(
                   mainAxisSize: MainAxisSize.min,
                   children: [
-                    const Icon(Icons.error_outline,
-                        size: 48, color: Colors.red),
+                    const Icon(
+                      Icons.error_outline,
+                      size: 48,
+                      color: Colors.red,
+                    ),
                     const SizedBox(height: 12),
                     const Text(
                       'No se pudo cargar la orden.',
                       style: TextStyle(
-                          fontSize: 17, fontWeight: FontWeight.bold),
+                        fontSize: 17,
+                        fontWeight: FontWeight.bold,
+                      ),
                     ),
                     const SizedBox(height: 8),
                     Text('${snapshot.error}', textAlign: TextAlign.center),
@@ -179,7 +220,8 @@ class _PurchaseOrderDetailScreenState
           final order = data['order'] as Map<String, dynamic>;
           final supplier = data['supplier'] as Map<String, dynamic>?;
           final items = data['items'] as List<Map<String, dynamic>>;
-
+          final sourceDocument =
+              data['source_document'] as Map<String, dynamic>?;
           final status = order['status']?.toString() ?? 'pending';
           final total =
               double.tryParse(order['total_amount'].toString()) ?? 0.0;
@@ -215,10 +257,11 @@ class _PurchaseOrderDetailScreenState
                         ),
                         Container(
                           padding: const EdgeInsets.symmetric(
-                              horizontal: 12, vertical: 6),
+                            horizontal: 12,
+                            vertical: 6,
+                          ),
                           decoration: BoxDecoration(
-                            color:
-                            _statusColor(status).withValues(alpha: 0.12),
+                            color: _statusColor(status).withValues(alpha: 0.12),
                             borderRadius: BorderRadius.circular(20),
                           ),
                           child: Text(
@@ -232,15 +275,23 @@ class _PurchaseOrderDetailScreenState
                       ],
                     ),
                     _infoRow(Icons.tag, 'Código', widget.orderId),
-                    _infoRow(Icons.event_outlined, 'Creada',
-                        _fmtDate(order['created_at'])),
+                    _infoRow(
+                      Icons.event_outlined,
+                      'Creada',
+                      _fmtDate(order['created_at']),
+                    ),
                     if (received)
-                      _infoRow(Icons.check_circle_outline, 'Recibida',
-                          _fmtDate(order['received_at'])),
-                    _infoRow(Icons.warehouse_outlined, 'Almacén',
-                        widget.warehouseName ?? 'Sin almacén asignado'),
-                    if (notes.isNotEmpty)
-                      _infoRow(Icons.notes, 'Notas', notes),
+                      _infoRow(
+                        Icons.check_circle_outline,
+                        'Recibida',
+                        _fmtDate(order['received_at']),
+                      ),
+                    _infoRow(
+                      Icons.warehouse_outlined,
+                      'Almacén',
+                      widget.warehouseName ?? 'Sin almacén asignado',
+                    ),
+                    if (notes.isNotEmpty) _infoRow(Icons.notes, 'Notas', notes),
                   ],
                 ),
               ),
@@ -268,21 +319,38 @@ class _PurchaseOrderDetailScreenState
                         child: Text('Proveedor no disponible.'),
                       )
                     else ...[
-                      _infoRow(Icons.local_shipping_outlined, 'Razón social',
-                          supplier['name']?.toString() ?? ''),
-                      _infoRow(Icons.badge_outlined, 'RUC',
-                          supplier['ruc']?.toString() ?? ''),
-                      _infoRow(Icons.email_outlined, 'Correo',
-                          supplier['contact_email']?.toString() ?? ''),
-                      _infoRow(Icons.phone_outlined, 'Teléfono',
-                          supplier['phone']?.toString() ?? ''),
+                      _infoRow(
+                        Icons.local_shipping_outlined,
+                        'Razón social',
+                        supplier['name']?.toString() ?? '',
+                      ),
+                      _infoRow(
+                        Icons.badge_outlined,
+                        'RUC',
+                        supplier['ruc']?.toString() ?? '',
+                      ),
+                      _infoRow(
+                        Icons.email_outlined,
+                        'Correo',
+                        supplier['contact_email']?.toString() ?? '',
+                      ),
+                      _infoRow(
+                        Icons.phone_outlined,
+                        'Teléfono',
+                        supplier['phone']?.toString() ?? '',
+                      ),
                     ],
                   ],
                 ),
               ),
 
               const SizedBox(height: 16),
+              // ---------------- DOCUMENTO ORIGINAL ----------------
 
+              if (sourceDocument != null) ...[
+                _buildSourceDocumentCard(sourceDocument),
+                const SizedBox(height: 16),
+              ],
               // ---------------- PRODUCTOS ----------------
               Padding(
                 padding: const EdgeInsets.only(left: 4, bottom: 8),
@@ -316,7 +384,9 @@ class _PurchaseOrderDetailScreenState
                     const Text(
                       'Total de la orden',
                       style: TextStyle(
-                          fontWeight: FontWeight.bold, fontSize: 16),
+                        fontWeight: FontWeight.bold,
+                        fontSize: 16,
+                      ),
                     ),
                     Text(
                       'S/ ${total.toStringAsFixed(2)}',
@@ -330,35 +400,297 @@ class _PurchaseOrderDetailScreenState
                 ),
               ),
 
-              // ---------------- RECIBIR MERCANCÍA ----------------
+              // ---------------- RECEPCIÓN ----------------
               if (status == 'pending' && canReceive) ...[
                 const SizedBox(height: 16),
-                SizedBox(
-                  height: 52,
-                  child: ElevatedButton.icon(
-                    onPressed: () => _receive(orderWarehouseId),
-                    style: ElevatedButton.styleFrom(
-                      backgroundColor: AppTheme.green,
-                      foregroundColor: Colors.white,
-                      shape: RoundedRectangleBorder(
-                        borderRadius: BorderRadius.circular(12),
-                      ),
-                    ),
-                    icon: const Icon(Icons.inventory_2_outlined),
-                    label: const Text(
-                      'Recibir mercancía',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                  ),
-                ),
-                const SizedBox(height: 8),
+                _buildReceiveOrderButton(order),
               ],
+
+              const SizedBox(height: 24),
             ],
           );
         },
+      ),
+    );
+  }
+
+  // ==========================================
+  // DOCUMENTO ORIGINAL DE LA ORDEN
+  // ==========================================
+  // ==========================================
+  // DOCUMENTO ORIGINAL DE LA ORDEN
+  // ==========================================
+
+  Widget _buildSourceDocumentCard(Map<String, dynamic> document) {
+    final fileName =
+        document['original_file_name']?.toString() ?? 'Documento original';
+
+    final filePath = document['file_path']?.toString() ?? '';
+
+    final sourceFormat = document['source_format']?.toString() ?? '';
+
+    final documentNumber = document['document_number']?.toString() ?? '';
+
+    final isPdf = sourceFormat == 'pdf';
+    final isExcel = sourceFormat == 'xlsx';
+
+    final fileColor = isPdf
+        ? Colors.red
+        : isExcel
+        ? Colors.green
+        : AppTheme.navy;
+
+    final canOpen = filePath.isNotEmpty && (isPdf || isExcel);
+
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.attach_file, color: AppTheme.navy),
+
+              SizedBox(width: 8),
+
+              Expanded(
+                child: Text(
+                  'Documento de origen',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 16),
+
+          Container(
+            padding: const EdgeInsets.all(12),
+
+            decoration: BoxDecoration(
+              color: Colors.grey.shade50,
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(color: Colors.grey.shade200),
+            ),
+
+            child: Row(
+              children: [
+                Container(
+                  padding: const EdgeInsets.all(12),
+
+                  decoration: BoxDecoration(
+                    color: fileColor.withValues(alpha: 0.10),
+                    borderRadius: BorderRadius.circular(10),
+                  ),
+
+                  child: Column(
+                    children: [
+                      Icon(
+                        isPdf
+                            ? Icons.picture_as_pdf_outlined
+                            : Icons.table_chart_outlined,
+                        color: fileColor,
+                        size: 30,
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      Text(
+                        sourceFormat.toUpperCase(),
+                        style: TextStyle(
+                          color: fileColor,
+                          fontWeight: FontWeight.bold,
+                          fontSize: 10,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+
+                const SizedBox(width: 12),
+
+                Expanded(
+                  child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      Text(
+                        fileName,
+                        style: const TextStyle(
+                          fontWeight: FontWeight.bold,
+                          fontSize: 14,
+                        ),
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      Text(
+                        documentNumber,
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
+                          fontSize: 13,
+                        ),
+                      ),
+
+                      const SizedBox(height: 4),
+
+                      const Text(
+                        'Documento original importado',
+                        style: TextStyle(color: Colors.grey, fontSize: 12),
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          ),
+
+          const SizedBox(height: 16),
+
+          SizedBox(
+            width: double.infinity,
+            height: 48,
+
+            child: ElevatedButton.icon(
+              onPressed: !canOpen
+                  ? null
+                  : () {
+                      Navigator.push(
+                        context,
+                        MaterialPageRoute(
+                          builder: (_) => PurchaseDocumentViewerScreen(
+                            filePath: filePath,
+                            fileName: fileName,
+                            sourceFormat: sourceFormat,
+                          ),
+                        ),
+                      );
+                    },
+
+              icon: const Icon(Icons.visibility_outlined),
+
+              label: const Text(
+                'Ver documento original',
+                style: TextStyle(fontWeight: FontWeight.bold),
+              ),
+
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.navy,
+                foregroundColor: Colors.white,
+
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+
+          if (!canOpen)
+            const Padding(
+              padding: EdgeInsets.only(top: 10),
+              child: Text(
+                'El archivo original no está disponible '
+                'para su visualización.',
+                style: TextStyle(color: Colors.grey, fontSize: 12),
+              ),
+            ),
+        ],
+      ),
+    );
+  }
+
+  Widget _buildReceiveOrderButton(Map<String, dynamic> order) {
+    return Container(
+      padding: const EdgeInsets.all(16),
+      decoration: _cardDecoration,
+      child: Column(
+        crossAxisAlignment: CrossAxisAlignment.start,
+        children: [
+          const Row(
+            children: [
+              Icon(Icons.inventory_2_outlined, color: AppTheme.navy),
+              SizedBox(width: 8),
+              Expanded(
+                child: Text(
+                  'Recepción de mercancía',
+                  style: TextStyle(
+                    fontSize: 17,
+                    fontWeight: FontWeight.bold,
+                    color: AppTheme.navy,
+                  ),
+                ),
+              ),
+            ],
+          ),
+
+          const SizedBox(height: 12),
+
+          const Text(
+            'Verifica los productos y sus cantidades antes '
+            'de registrar la recepción de esta orden.',
+            style: TextStyle(color: Colors.grey, fontSize: 13),
+          ),
+
+          const SizedBox(height: 16),
+
+          SizedBox(
+            width: double.infinity,
+            height: 50,
+            child: ElevatedButton.icon(
+              onPressed: _isOpeningReception
+                  ? null
+                  : () => _openReception(order),
+
+              icon: _isOpeningReception
+                  ? const SizedBox(
+                      width: 20,
+                      height: 20,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Icon(Icons.inventory_2_outlined),
+
+              label: Text(
+                _isOpeningReception
+                    ? 'Abriendo recepción...'
+                    : 'Recibir orden de compra',
+                style: const TextStyle(fontWeight: FontWeight.bold),
+              ),
+
+              style: ElevatedButton.styleFrom(
+                backgroundColor: AppTheme.navy,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+            ),
+          ),
+
+          const SizedBox(height: 10),
+
+          const Row(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Icon(Icons.info_outline, size: 16, color: Colors.grey),
+              SizedBox(width: 6),
+              Expanded(
+                child: Text(
+                  'La recepción actualizará el inventario '
+                  'del almacén correspondiente.',
+                  style: TextStyle(color: Colors.grey, fontSize: 12),
+                ),
+              ),
+            ],
+          ),
+        ],
       ),
     );
   }
@@ -396,15 +728,14 @@ class _PurchaseOrderDetailScreenState
           const SizedBox(height: 4),
           Text('SKU: ${sku.isEmpty ? '—' : sku}'),
           if (barcode.isNotEmpty) Text('Código de barras: $barcode'),
-          if (supplierSku.isNotEmpty)
-            Text('Cód. proveedor: $supplierSku'),
+          if (supplierSku.isNotEmpty) Text('Cód. proveedor: $supplierSku'),
           const Divider(height: 20),
           Row(
             mainAxisAlignment: MainAxisAlignment.spaceBetween,
             children: [
               Text(
                 '${_fmtQty(quantity)}${unit.isEmpty ? '' : ' $unit'}'
-                    ' × S/ ${unitCost.toStringAsFixed(2)}',
+                ' × S/ ${unitCost.toStringAsFixed(2)}',
                 style: TextStyle(color: Colors.grey.shade700),
               ),
               Text(

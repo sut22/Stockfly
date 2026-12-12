@@ -23,8 +23,9 @@ class PurchaseOrdersService {
     // Las órdenes ya recibidas guardan su almacén en received_warehouse_id.
     if (warehouseId != null) {
       query = query.or(
-        'warehouse_id.eq.$warehouseId,'
-            'received_warehouse_id.eq.$warehouseId',
+        'received_warehouse_id.eq.$warehouseId,'
+        'and(received_warehouse_id.is.null,'
+        'warehouse_id.eq.$warehouseId)',
       );
     }
 
@@ -41,8 +42,9 @@ class PurchaseOrdersService {
         .eq('id', orderId)
         .single();
 
-    // Proveedor
+    // PROVEEDOR
     Map<String, dynamic>? supplier;
+
     final supplierId = order['supplier_id']?.toString();
 
     if (supplierId != null) {
@@ -53,46 +55,35 @@ class PurchaseOrdersService {
           .maybeSingle();
     }
 
-    // Productos de la orden
+    // PRODUCTOS DE LA ORDEN
     final itemsResponse = await _supabase
         .from('purchase_order_items')
         .select(
-      '*, products!purchase_order_items_product_id_fkey'
+          '*, products!purchase_order_items_product_id_fkey'
           '(name, sku, barcode, unit_code)',
-    )
+        )
         .eq('purchase_order_id', orderId);
 
     final items = List<Map<String, dynamic>>.from(itemsResponse);
 
-    // Códigos del proveedor (supplier_sku) de esos productos
-    final Map<String, String> supplierSkus = {};
-
-    if (supplierId != null && items.isNotEmpty) {
-      final productIds =
-      items.map((i) => i['product_id'].toString()).toList();
-
-      final catalog = await _supabase
-          .from('supplier_products')
-          .select('product_id, supplier_sku')
-          .eq('supplier_id', supplierId)
-          .inFilter('product_id', productIds);
-
-      for (final row in catalog) {
-        final sku = row['supplier_sku']?.toString() ?? '';
-        if (sku.isNotEmpty) {
-          supplierSkus[row['product_id'].toString()] = sku;
-        }
-      }
-    }
-
-    for (final item in items) {
-      item['supplier_sku'] = supplierSkus[item['product_id'].toString()];
-    }
+    // DOCUMENTO ORIGINAL IMPORTADO
+    final sourceDocument = await _supabase
+        .from('purchase_documents')
+        .select(
+          'id, document_number, document_type, '
+          'source_format, original_file_name, '
+          'file_path, issue_date, document_total, status',
+        )
+        .eq('purchase_order_id', orderId)
+        .eq('organization_id', order['organization_id'])
+        .eq('status', 'converted')
+        .maybeSingle();
 
     return {
       'order': order,
       'supplier': supplier,
       'items': items,
+      'source_document': sourceDocument,
     };
   }
 
@@ -190,16 +181,11 @@ class PurchaseOrdersService {
   }) async {
     final response = await _supabase.rpc(
       'receive_purchase_order',
-      params: {
-        'p_order_id': orderId,
-        if (warehouseId != null) 'p_warehouse_id': warehouseId,
-      },
+      params: {'p_order_id': orderId, 'p_warehouse_id': ?warehouseId},
     );
 
     if (response == null) {
-      throw Exception(
-        'No se recibió la confirmación de recepción',
-      );
+      throw Exception('No se recibió la confirmación de recepción');
     }
 
     return response.toString();

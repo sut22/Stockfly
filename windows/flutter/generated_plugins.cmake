@@ -6,6 +6,8 @@ list(APPEND FLUTTER_PLUGIN_LIST
   app_links
   file_selector_windows
   printing
+  share_plus
+  syncfusion_pdfviewer_windows
   url_launcher_windows
 )
 

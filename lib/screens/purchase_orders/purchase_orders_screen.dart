@@ -17,8 +17,7 @@ class PurchaseOrdersScreen extends StatefulWidget {
   const PurchaseOrdersScreen({super.key, this.initialWarehouseId});
 
   @override
-  State<PurchaseOrdersScreen> createState() =>
-      _PurchaseOrdersScreenState();
+  State<PurchaseOrdersScreen> createState() => _PurchaseOrdersScreenState();
 }
 
 class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
@@ -38,15 +37,14 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   }
 
   void _loadOrders() {
-    _ordersFuture = _service.getPurchaseOrders(
-      warehouseId: _warehouseFilterId,
-    );
+    _ordersFuture = _service.getPurchaseOrders(warehouseId: _warehouseFilterId);
   }
 
   Future<void> _loadWarehouseNames() async {
     try {
-      final names =
-      await context.read<InventoryMovementService>().getWarehouseNames();
+      final names = await context
+          .read<InventoryMovementService>()
+          .getWarehouseNames();
 
       if (!mounted) return;
 
@@ -100,11 +98,11 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
   Widget build(BuildContext context) {
     final profile = context.watch<AuthProvider>().profile;
     final canReceive =
-        profile?.role == AppRole.almacenero ||
-            profile?.role == AppRole.sysadmin;
+        profile?.has(AppRole.almacenero) == true ||
+        profile?.has(AppRole.sysadmin) == true;
     final canCreate =
         profile?.role == AppRole.jefePlanta ||
-            profile?.role == AppRole.sysadmin;
+        profile?.role == AppRole.sysadmin;
 
     return Scaffold(
       backgroundColor: Colors.grey.shade100,
@@ -123,24 +121,23 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
 
       floatingActionButton: canCreate
           ? FloatingActionButton.extended(
-        backgroundColor: AppTheme.navy,
-        foregroundColor: Colors.white,
-        icon: const Icon(Icons.add),
-        label: const Text('Nueva orden'),
-        onPressed: () async {
-          await Navigator.push(
-            context,
-            MaterialPageRoute(
-              builder: (_) =>
-              const CreatePurchaseOrderScreen(),
-            ),
-          );
+              backgroundColor: AppTheme.navy,
+              foregroundColor: Colors.white,
+              icon: const Icon(Icons.add),
+              label: const Text('Nueva orden'),
+              onPressed: () async {
+                await Navigator.push(
+                  context,
+                  MaterialPageRoute(
+                    builder: (_) => const CreatePurchaseOrderScreen(),
+                  ),
+                );
 
-          if (!context.mounted) return;
+                if (!context.mounted) return;
 
-          _refreshOrders();
-        },
-      )
+                _refreshOrders();
+              },
+            )
           : null,
 
       body: Column(
@@ -155,7 +152,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                   avatar: const Icon(Icons.warehouse_outlined, size: 18),
                   label: Text(
                     'Almacén: '
-                        '${_warehouseNames[_warehouseFilterId] ?? 'seleccionado'}',
+                    '${_warehouseNames[_warehouseFilterId] ?? 'seleccionado'}',
                   ),
                   onDeleted: () {
                     setState(() {
@@ -172,9 +169,7 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
               future: _ordersFuture,
               builder: (context, snapshot) {
                 if (snapshot.connectionState == ConnectionState.waiting) {
-                  return const Center(
-                    child: CircularProgressIndicator(),
-                  );
+                  return const Center(child: CircularProgressIndicator());
                 }
 
                 if (snapshot.hasError) {
@@ -217,179 +212,184 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                   onRefresh: _refreshOrders,
                   child: orders.isEmpty
                       ? ListView(
-                    physics: const AlwaysScrollableScrollPhysics(),
-                    children: [
-                      const SizedBox(height: 160),
-                      const Icon(
-                        Icons.receipt_long_outlined,
-                        size: 72,
-                        color: Colors.grey,
-                      ),
-                      const SizedBox(height: 16),
-                      Center(
-                        child: Text(
-                          _warehouseFilterId != null
-                              ? 'No hay órdenes para este almacén'
-                              : 'Todavía no hay órdenes de compra',
-                          style: const TextStyle(fontSize: 17),
-                        ),
-                      ),
-                      const SizedBox(height: 8),
-                      const Center(
-                        child: Text(
-                          'Las órdenes registradas aparecerán aquí.',
-                          style: TextStyle(color: Colors.grey),
-                        ),
-                      ),
-                    ],
-                  )
+                          physics: const AlwaysScrollableScrollPhysics(),
+                          children: [
+                            const SizedBox(height: 160),
+                            const Icon(
+                              Icons.receipt_long_outlined,
+                              size: 72,
+                              color: Colors.grey,
+                            ),
+                            const SizedBox(height: 16),
+                            Center(
+                              child: Text(
+                                _warehouseFilterId != null
+                                    ? 'No hay órdenes para este almacén'
+                                    : 'Todavía no hay órdenes de compra',
+                                style: const TextStyle(fontSize: 17),
+                              ),
+                            ),
+                            const SizedBox(height: 8),
+                            const Center(
+                              child: Text(
+                                'Las órdenes registradas aparecerán aquí.',
+                                style: TextStyle(color: Colors.grey),
+                              ),
+                            ),
+                          ],
+                        )
                       : ListView.builder(
-                    padding: const EdgeInsets.all(16),
-                    itemCount: orders.length,
-                    itemBuilder: (context, index) {
-                      final order = orders[index];
-                      final status =
-                          order['status']?.toString() ?? 'pending';
+                          padding: const EdgeInsets.all(16),
+                          itemCount: orders.length,
+                          itemBuilder: (context, index) {
+                            final order = orders[index];
+                            final status =
+                                order['status']?.toString() ?? 'pending';
 
-                      final total = double.tryParse(
-                        order['total_amount'].toString(),
-                      ) ??
-                          0.0;
+                            final total =
+                                double.tryParse(
+                                  order['total_amount'].toString(),
+                                ) ??
+                                0.0;
 
-                      final orderId = order['id'].toString();
+                            final orderId = order['id'].toString();
 
-                      final orderWarehouseId =
-                          order['warehouse_id']?.toString() ??
-                              order['received_warehouse_id']?.toString();
+                            final orderWarehouseId =
+                                order['received_warehouse_id']?.toString() ??
+                                order['warehouse_id']?.toString();
 
-                      final orderWarehouseName = orderWarehouseId == null
-                          ? null
-                          : (_warehouseNames[orderWarehouseId] ??
-                          'Almacén no disponible');
+                            final orderWarehouseName = orderWarehouseId == null
+                                ? null
+                                : (_warehouseNames[orderWarehouseId] ??
+                                      'Almacén no disponible');
 
-                      return Card(
-                        margin: const EdgeInsets.only(bottom: 12),
-                        color: Colors.white,
-                        clipBehavior: Clip.antiAlias,
-                        child: InkWell(
-                          onTap: () async {
-                            await Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (_) => PurchaseOrderDetailScreen(
-                                  orderId: orderId,
-                                  warehouseName: orderWarehouseName,
+                            return Card(
+                              margin: const EdgeInsets.only(bottom: 12),
+                              color: Colors.white,
+                              clipBehavior: Clip.antiAlias,
+                              child: InkWell(
+                                onTap: () async {
+                                  await Navigator.push(
+                                    context,
+                                    MaterialPageRoute(
+                                      builder: (_) => PurchaseOrderDetailScreen(
+                                        orderId: orderId,
+                                        warehouseName: orderWarehouseName,
+                                      ),
+                                    ),
+                                  );
+
+                                  if (!mounted) return;
+
+                                  await _refreshOrders();
+                                },
+                                child: Padding(
+                                  padding: const EdgeInsets.all(16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Row(
+                                        children: [
+                                          Expanded(
+                                            child: Text(
+                                              'Orden ${orderId.substring(0, 8)}',
+                                              style: const TextStyle(
+                                                fontSize: 17,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                          Icon(
+                                            Icons.chevron_right,
+                                            color: Colors.grey.shade500,
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 12),
+                                      Text(
+                                        'Total: S/ ${total.toStringAsFixed(2)}',
+                                        style: const TextStyle(fontSize: 16),
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Row(
+                                        children: [
+                                          Icon(
+                                            Icons.warehouse_outlined,
+                                            size: 18,
+                                            color: Colors.grey.shade700,
+                                          ),
+                                          const SizedBox(width: 6),
+                                          Expanded(
+                                            child: Text(
+                                              'Almacén: '
+                                              '${orderWarehouseName ?? 'Sin almacén asignado'}',
+                                              style: TextStyle(
+                                                color: Colors.grey.shade700,
+                                              ),
+                                            ),
+                                          ),
+                                        ],
+                                      ),
+                                      const SizedBox(height: 8),
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 12,
+                                          vertical: 6,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: _statusColor(status)
+                                              .withValues(alpha: 0.12),
+                                          borderRadius: BorderRadius.circular(
+                                            20,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          _statusLabel(status),
+                                          style: TextStyle(
+                                            color: _statusColor(status),
+                                            fontWeight: FontWeight.bold,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 12),
+
+                                      if (status == 'pending' && canReceive)
+                                        OutlinedButton.icon(
+                                          onPressed: () async {
+                                            final received =
+                                                await Navigator.push<bool>(
+                                                  context,
+                                                  MaterialPageRoute(
+                                                    builder: (_) =>
+                                                        ReceivePurchaseOrderScreen(
+                                                          orderId: orderId,
+                                                          warehouseId:
+                                                              orderWarehouseId,
+                                                          warehouseName:
+                                                              orderWarehouseName,
+                                                        ),
+                                                  ),
+                                                );
+
+                                            if (received == true && mounted) {
+                                              _refreshOrders();
+                                            }
+                                          },
+                                          icon: const Icon(
+                                            Icons.inventory_2_outlined,
+                                          ),
+                                          label: const Text(
+                                            'Recibir mercancía',
+                                          ),
+                                        ),
+                                    ],
+                                  ),
                                 ),
                               ),
                             );
-
-                            if (!mounted) return;
-                            _refreshOrders();
                           },
-                          child: Padding(
-                            padding: const EdgeInsets.all(16),
-                            child: Column(
-                              crossAxisAlignment:
-                              CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        'Orden ${orderId.substring(0, 8)}',
-                                        style: const TextStyle(
-                                          fontSize: 17,
-                                          fontWeight: FontWeight.bold,
-                                        ),
-                                      ),
-                                    ),
-                                    Icon(
-                                      Icons.chevron_right,
-                                      color: Colors.grey.shade500,
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 12),
-                                Text(
-                                  'Total: S/ ${total.toStringAsFixed(2)}',
-                                  style: const TextStyle(fontSize: 16),
-                                ),
-                                const SizedBox(height: 8),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.warehouse_outlined,
-                                      size: 18,
-                                      color: Colors.grey.shade700,
-                                    ),
-                                    const SizedBox(width: 6),
-                                    Expanded(
-                                      child: Text(
-                                        'Almacén: '
-                                            '${orderWarehouseName ?? 'Sin almacén asignado'}',
-                                        style: TextStyle(
-                                          color: Colors.grey.shade700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                                const SizedBox(height: 8),
-                                Container(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 6,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    color: _statusColor(status)
-                                        .withValues(alpha: 0.12),
-                                    borderRadius:
-                                    BorderRadius.circular(20),
-                                  ),
-                                  child: Text(
-                                    _statusLabel(status),
-                                    style: TextStyle(
-                                      color: _statusColor(status),
-                                      fontWeight: FontWeight.bold,
-                                    ),
-                                  ),
-                                ),
-                                const SizedBox(height: 12),
-
-                                if (status == 'pending' && canReceive)
-                                  OutlinedButton.icon(
-                                    onPressed: () async {
-                                      final received =
-                                      await Navigator.push<bool>(
-                                        context,
-                                        MaterialPageRoute(
-                                          builder: (_) =>
-                                              ReceivePurchaseOrderScreen(
-                                                orderId: orderId,
-                                                warehouseId:
-                                                orderWarehouseId,
-                                                warehouseName:
-                                                orderWarehouseName,
-                                              ),
-                                        ),
-                                      );
-
-                                      if (received == true && mounted) {
-                                        _refreshOrders();
-                                      }
-                                    },
-                                    icon: const Icon(
-                                        Icons.inventory_2_outlined),
-                                    label:
-                                    const Text('Recibir mercancía'),
-                                  ),
-                              ],
-                            ),
-                          ),
                         ),
-                      );
-                    },
-                  ),
                 );
               },
             ),
