@@ -119,10 +119,8 @@ class InventoryMovement {
 
   // 20:05 | Lun 24 May 2026  (hora local del dispositivo)
   static String GetDateComplete(DateTime createAt) {
-    final local = createAt.toLocal();
-
-    final hour = local.hour.toString().padLeft(2, '0');
-    final minute = local.minute.toString().padLeft(2, '0');
+    final d = createAt.toLocal();
+    String two(int n) => n.toString().padLeft(2, '0');
 
     const weekdayNames = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"];
     const monthNames = [
