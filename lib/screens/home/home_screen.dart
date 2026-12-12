@@ -663,7 +663,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSysadmin || isJefePlanta)
             _DrawerEntry(
               icon: Icons.fact_check_outlined,
-              title: 'Consulta de percha',
+              title: 'Consulta de anaquel',
               onTap: () => _openFromDrawer(const ShelfQueryScreen()),
             ),
           if (isSysadmin || isJefePlanta || isAlmacenero)

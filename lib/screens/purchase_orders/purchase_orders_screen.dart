@@ -272,8 +272,8 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                         color: Colors.white,
                         clipBehavior: Clip.antiAlias,
                         child: InkWell(
-                          onTap: () {
-                            Navigator.push(
+                          onTap: () async {
+                            await Navigator.push(
                               context,
                               MaterialPageRoute(
                                 builder: (_) => PurchaseOrderDetailScreen(
@@ -282,6 +282,9 @@ class _PurchaseOrdersScreenState extends State<PurchaseOrdersScreen> {
                                 ),
                               ),
                             );
+
+                            if (!mounted) return;
+                            _refreshOrders();
                           },
                           child: Padding(
                             padding: const EdgeInsets.all(16),

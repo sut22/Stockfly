@@ -1,8 +1,12 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
 
 import '../../core/theme/app_theme.dart';
+import '../../models/app_profile.dart';
 import '../../models/inventory_movement.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/purchase_orders_service.dart';
+import 'receive_purchase_order_screen.dart';
 
 class PurchaseOrderDetailScreen extends StatefulWidget {
   final String orderId;
@@ -34,6 +38,23 @@ class _PurchaseOrderDetailScreenState
     setState(() {
       _future = _service.getPurchaseOrderDetail(widget.orderId);
     });
+  }
+
+  Future<void> _receive(String? warehouseId) async {
+    final received = await Navigator.push<bool>(
+      context,
+      MaterialPageRoute(
+        builder: (_) => ReceivePurchaseOrderScreen(
+          orderId: widget.orderId,
+          warehouseId: warehouseId,
+          warehouseName: widget.warehouseName,
+        ),
+      ),
+    );
+
+    if (received == true && mounted) {
+      _reload(); // la orden pasa a "Recibida" y el botón desaparece
+    }
   }
 
   String _statusLabel(String status) {
@@ -164,6 +185,11 @@ class _PurchaseOrderDetailScreenState
               double.tryParse(order['total_amount'].toString()) ?? 0.0;
           final notes = order['notes']?.toString() ?? '';
           final received = status == 'received';
+
+          final role = context.watch<AuthProvider>().profile?.role;
+          final canReceive =
+              role == AppRole.almacenero || role == AppRole.sysadmin;
+          final orderWarehouseId = order['warehouse_id']?.toString();
 
           return ListView(
             padding: const EdgeInsets.all(16),
@@ -303,6 +329,33 @@ class _PurchaseOrderDetailScreenState
                   ],
                 ),
               ),
+
+              // ---------------- RECIBIR MERCANCÍA ----------------
+              if (status == 'pending' && canReceive) ...[
+                const SizedBox(height: 16),
+                SizedBox(
+                  height: 52,
+                  child: ElevatedButton.icon(
+                    onPressed: () => _receive(orderWarehouseId),
+                    style: ElevatedButton.styleFrom(
+                      backgroundColor: AppTheme.green,
+                      foregroundColor: Colors.white,
+                      shape: RoundedRectangleBorder(
+                        borderRadius: BorderRadius.circular(12),
+                      ),
+                    ),
+                    icon: const Icon(Icons.inventory_2_outlined),
+                    label: const Text(
+                      'Recibir mercancía',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.bold,
+                      ),
+                    ),
+                  ),
+                ),
+                const SizedBox(height: 8),
+              ],
             ],
           );
         },

@@ -28,7 +28,7 @@ class Store {
   }
 }
 
-/// Fila de la consulta de percha (solo lectura).
+/// Fila de la consulta de anaquel (solo lectura).
 class ShelfProduct {
   final String productId;
   final String sku;
