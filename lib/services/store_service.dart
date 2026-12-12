@@ -2,7 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shelf_models.dart';
 
-/// Tiendas, precios por tienda y consulta de percha.
+/// Tiendas, precios por tienda y consulta de anaquel.
 /// La RLS ya limita qué tiendas ve cada rol (admin: todas; resto: la suya).
 class StoreService {
   final SupabaseClient _client;

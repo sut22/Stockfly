@@ -1,10 +1,7 @@
-
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 class WarehouseMovementsService {
   final SupabaseClient _supabase = Supabase.instance.client;
-
-
 
   Future<List<Map<String, dynamic>>> getWarehouses({
     String? organizationId,
@@ -25,8 +22,7 @@ class WarehouseMovementsService {
       throw Exception('Usuario inactivo');
     }
 
-    final profileOrganizationId =
-    profile['organization_id']?.toString();
+    final profileOrganizationId = profile['organization_id']?.toString();
 
     final role = profile['role']?.toString();
 
@@ -57,8 +53,7 @@ class WarehouseMovementsService {
       throw Exception('Rol no autorizado');
     }
 
-    if (organizationId != null &&
-        organizationId != profileOrganizationId) {
+    if (organizationId != null && organizationId != profileOrganizationId) {
       throw Exception(
         'No tienes permisos para esta organización',
       );
@@ -69,11 +64,8 @@ class WarehouseMovementsService {
       'get_my_warehouse',
     );
 
-    final assignments =
-    List<Map<String, dynamic>>.from(response as List);
+    final assignments = List<Map<String, dynamic>>.from(response as List);
 
-    // Convertir el resultado al formato que
-    // utiliza el selector de almacenes.
     return assignments
         .where((warehouse) =>
     warehouse['organization_id']?.toString() ==
@@ -85,8 +77,6 @@ class WarehouseMovementsService {
     })
         .toList();
   }
-
-
 
   Future<List<Map<String, dynamic>>> getProducts({
     String? organizationId,
@@ -103,8 +93,7 @@ class WarehouseMovementsService {
         .eq('id', userId)
         .single();
 
-    final profileOrganizationId =
-    profile['organization_id']?.toString();
+    final profileOrganizationId = profile['organization_id']?.toString();
 
     final role = profile['role']?.toString();
 
@@ -123,7 +112,7 @@ class WarehouseMovementsService {
 
     final response = await _supabase
         .from('products')
-        .select('id, sku, name, category_id')
+        .select('id, sku, name, category_id, unit_code')
         .eq('organization_id', targetOrganizationId)
         .eq('is_active', true)
         .order('name');
@@ -134,12 +123,10 @@ class WarehouseMovementsService {
   Future<List<Map<String, dynamic>>> getCategories({
     String? organizationId,
   }) async {
-    // Obtener los productos de la organización seleccionada.
     final products = await getProducts(
       organizationId: organizationId,
     );
 
-    // Extraer los IDs de categorías sin duplicados.
     final categoryIds = products
         .map((product) => product['category_id']?.toString())
         .whereType<String>()
@@ -147,12 +134,10 @@ class WarehouseMovementsService {
         .toSet()
         .toList();
 
-    // Si no existen productos con categoría, devolver lista vacía.
     if (categoryIds.isEmpty) {
       return [];
     }
 
-    // Consultar únicamente las categorías utilizadas.
     final response = await _supabase
         .from('categories')
         .select('id, name')
@@ -162,6 +147,50 @@ class WarehouseMovementsService {
     return List<Map<String, dynamic>>.from(response);
   }
 
+  // Clientes activos de la organización (para ventas / devoluciones).
+  Future<List<Map<String, dynamic>>> getCustomers({
+    required String organizationId,
+  }) async {
+    final response = await _supabase
+        .from('customers')
+        .select('id, name')
+        .eq('organization_id', organizationId)
+        .eq('is_active', true)
+        .order('name');
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  // Proveedores activos de la organización (para compras / devoluciones).
+  Future<List<Map<String, dynamic>>> getSuppliers({
+    required String organizationId,
+  }) async {
+    final response = await _supabase
+        .from('suppliers')
+        .select('id, name')
+        .eq('organization_id', organizationId)
+        .eq('is_active', true)
+        .order('name');
+
+    return List<Map<String, dynamic>>.from(response);
+  }
+
+  /// Stock actual de un producto en un almacén (0 si aún no tiene registro).
+  Future<double> getStock({
+    required String warehouseId,
+    required String productId,
+  }) async {
+    final data = await _supabase
+        .from('inventory')
+        .select('amount')
+        .eq('warehouse_id', warehouseId)
+        .eq('product_id', productId)
+        .maybeSingle();
+
+    return (data?['amount'] as num?)?.toDouble() ?? 0;
+  }
+
+  /// Movimiento de un solo producto (RPC original, se conserva).
   Future<String> registerMovement({
     required String productId,
     required String warehouseId,
@@ -189,4 +218,36 @@ class WarehouseMovementsService {
     return response.toString();
   }
 
+  /// Movimiento con uno o varios productos, subtipo, cliente/proveedor
+  /// y razón. [items]: [{'product_id': ..., 'quantity': ...}]
+  Future<String> registerMovementGroup({
+    required String warehouseId,
+    required String movementType,
+    required List<Map<String, dynamic>> items,
+    String? subtype,
+    String? customerId,
+    String? supplierId,
+    String? reason,
+    String? organizationId,
+  }) async {
+    final response = await _supabase.rpc(
+      'register_warehouse_movement_group',
+      params: {
+        'p_warehouse_id': warehouseId,
+        'p_movement_type': movementType,
+        'p_items': items,
+        'p_subtype': subtype,
+        'p_customer_id': customerId,
+        'p_supplier_id': supplierId,
+        'p_reason': reason,
+        'p_organization_id': organizationId,
+      },
+    );
+
+    if (response == null) {
+      throw Exception('No se recibió el ID del movimiento');
+    }
+
+    return response.toString();
+  }
 }

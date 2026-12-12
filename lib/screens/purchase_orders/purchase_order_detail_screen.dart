@@ -1,14 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
-import '../../models/app_profile.dart';
-import '../../providers/auth_provider.dart';
-
-import 'receive_purchase_order_screen.dart';
-import 'purchase_document_viewer_screen.dart';
 import '../../core/theme/app_theme.dart';
+import '../../models/app_profile.dart';
 import '../../models/inventory_movement.dart';
+import '../../providers/auth_provider.dart';
 import '../../services/purchase_orders_service.dart';
+import 'purchase_document_viewer_screen.dart';
+import 'receive_purchase_order_screen.dart';
 
 class PurchaseOrderDetailScreen extends StatefulWidget {
   final String orderId;
@@ -228,6 +227,11 @@ class _PurchaseOrderDetailScreenState extends State<PurchaseOrderDetailScreen> {
               double.tryParse(order['total_amount'].toString()) ?? 0.0;
           final notes = order['notes']?.toString() ?? '';
           final received = status == 'received';
+
+          final role = context.watch<AuthProvider>().profile?.role;
+          final canReceive =
+              role == AppRole.almacenero || role == AppRole.sysadmin;
+          final orderWarehouseId = order['warehouse_id']?.toString();
 
           return ListView(
             padding: const EdgeInsets.all(16),

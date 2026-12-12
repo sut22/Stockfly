@@ -221,7 +221,7 @@ class _ShelfQueryScreenState extends State<ShelfQueryScreen> {
       backgroundColor: Colors.grey.shade100,
       appBar: AppBar(
         title: const Text(
-          'Consulta de percha',
+          'Consulta de anaquel',
           style: TextStyle(fontWeight: FontWeight.bold),
         ),
         backgroundColor: AppTheme.navy,
@@ -411,7 +411,7 @@ class _ShelfQueryScreenState extends State<ShelfQueryScreen> {
                   const Icon(Icons.error_outline, size: 48, color: Colors.red),
                   const SizedBox(height: 12),
                   const Text(
-                    'No se pudo cargar la percha.',
+                    'No se pudo cargar el anaquel.',
                     style:
                     TextStyle(fontSize: 17, fontWeight: FontWeight.bold),
                   ),
@@ -637,7 +637,7 @@ class _ShelfCard extends StatelessWidget {
                 : OutlinedButton.icon(
               onPressed: onReport,
               icon: const Icon(Icons.report_gmailerrorred_outlined),
-              label: const Text('Reportar quiebre visual en percha'),
+              label: const Text('Reportar quiebre visual en anaquel'),
               style: OutlinedButton.styleFrom(
                 foregroundColor: AppTheme.red,
                 side: const BorderSide(color: AppTheme.red),

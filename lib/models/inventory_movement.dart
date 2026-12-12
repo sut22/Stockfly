@@ -19,8 +19,16 @@ class InventoryMovement {
   final MovementType type;
   final double quantity;
   final MovementStatus status;
+
+  /// Razón del movimiento (columna "notes").
   final String? notes;
   final DateTime createdAt;
+
+  /// Movimientos con varios productos comparten el mismo groupId.
+  final String? groupId;
+  final String? subtypeCode;
+  final String? customerName;
+  final String? supplierName;
 
   const InventoryMovement({
     required this.id,
@@ -33,11 +41,24 @@ class InventoryMovement {
     required this.status,
     required this.createdAt,
     this.notes,
+    this.groupId,
+    this.subtypeCode,
+    this.customerName,
+    this.supplierName,
   });
 
   factory InventoryMovement.fromMap(
       Map<String, dynamic> map,
       ) {
+    // Datos de la cabecera (si el movimiento pertenece a un grupo).
+    final group = map['movement_groups'] is Map
+        ? map['movement_groups'] as Map
+        : const {};
+    final customer =
+    group['customers'] is Map ? group['customers'] as Map : const {};
+    final supplier =
+    group['suppliers'] is Map ? group['suppliers'] as Map : const {};
+
     return InventoryMovement(
       id: map['id'] as String,
       organizationId: map['organization_id'] as String,
@@ -55,6 +76,10 @@ class InventoryMovement {
       createdAt: DateTime.parse(
         map['created_at'] as String,
       ),
+      groupId: map['group_id'] as String?,
+      subtypeCode: group['movement_subtype'] as String?,
+      customerName: customer['name']?.toString(),
+      supplierName: supplier['name']?.toString(),
     );
   }
 
@@ -68,8 +93,8 @@ class InventoryMovement {
         return MovementType.exit;
       case 'waste':
         return MovementType.waste;
-      case 'override' :
-        return MovementType.override ;
+      case 'override':
+        return MovementType.override;
       default:
         throw ArgumentError(
           'Tipo de movimiento no válido: $value',
@@ -92,9 +117,12 @@ class InventoryMovement {
     }
   }
 
+  // 20:05 | Lun 24 May 2026  (hora local del dispositivo)
   static String GetDateComplete(DateTime createAt) {
-    final d = createAt.toLocal();
-    String two(int n) => n.toString().padLeft(2, '0');
+    final local = createAt.toLocal();
+
+    final hour = local.hour.toString().padLeft(2, '0');
+    final minute = local.minute.toString().padLeft(2, '0');
 
     const weekdayNames = ["Lun", "Mar", "Mie", "Jue", "Vie", "Sab", "Dom"];
     const monthNames = [
@@ -117,12 +145,11 @@ class InventoryMovement {
   }
 
   static String GetDateDay(DateTime createAt) {
-    // Convert the UTC database time to the user's local device timezone
     final localDate = createAt.toLocal();
 
     final int weekday = localDate.weekday;
     final int month = localDate.month;
-    final int dayNumber = localDate.day; // Removed the hazardous - 1
+    final int dayNumber = localDate.day;
     final int year = localDate.year;
 
     List<String> weekdayNames = [

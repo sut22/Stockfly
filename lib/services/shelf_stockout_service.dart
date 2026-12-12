@@ -2,7 +2,7 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../models/shelf_models.dart';
 
-/// Reportes de quiebre visual en percha.
+/// Reportes de quiebre visual en anaquel.
 /// Nunca escribe en inventory ni inventory_movements.
 class ShelfStockoutService {
   final SupabaseClient _client;
