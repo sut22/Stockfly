@@ -25,7 +25,6 @@ import '../../services/store_service.dart';
 import '../audit/movement_audit_log_screen.dart';
 import '../sales/counter_sale_screen.dart';
 import '../sales/sales_history_screen.dart';
-import '../inventory_dashboard/inventory_dashboard_screen.dart';
 
 class HomeScreen extends StatefulWidget {
   const HomeScreen({super.key});
@@ -78,11 +77,17 @@ class _HomeScreenState extends State<HomeScreen> {
   void initState() {
     super.initState();
 
-    _summaryService = InventorySummaryService(Supabase.instance.client);
+    _summaryService = InventorySummaryService(
+      Supabase.instance.client,
+    );
 
-    _warehouseService = MyWarehouseService(Supabase.instance.client);
+    _warehouseService = MyWarehouseService(
+      Supabase.instance.client,
+    );
 
-    _adminWarehouseService = AdminWarehouseService(Supabase.instance.client);
+    _adminWarehouseService = AdminWarehouseService(
+      Supabase.instance.client,
+    );
 
     _ordersService = PurchaseOrdersService();
     _storeService = StoreService(Supabase.instance.client);
@@ -122,8 +127,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
 
     final role = context.read<AuthProvider>().profile?.role;
-    final canSee =
-        role == AppRole.sysadmin ||
+    final canSee = role == AppRole.sysadmin ||
         role == AppRole.jefePlanta ||
         role == AppRole.almacenero;
 
@@ -147,9 +151,8 @@ class _HomeScreenState extends State<HomeScreen> {
       if (!mounted) return;
 
       setState(() {
-        _pendingOrders = orders
-            .where((o) => o['status']?.toString() == 'pending')
-            .length;
+        _pendingOrders =
+            orders.where((o) => o['status']?.toString() == 'pending').length;
         _isLoadingPending = false;
       });
     } catch (_) {
@@ -176,7 +179,7 @@ class _HomeScreenState extends State<HomeScreen> {
           .whereType<String>()
           .toSet();
       final selectedOrganization =
-          organizationIds.contains(_selectedOrganizationId)
+      organizationIds.contains(_selectedOrganizationId)
           ? _selectedOrganizationId
           : (organizationIds.isEmpty ? null : organizationIds.first);
       setState(() {
@@ -309,7 +312,7 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
-  /// Selector del administrador: `all` | `wh:<id>` | `st:<id>`.
+  /// Selector del administrador: 'all' | 'wh:<id>' | 'st:<id>'.
   void _onAdminLocationChanged(String? value) {
     if (value == null) return;
 
@@ -369,7 +372,10 @@ class _HomeScreenState extends State<HomeScreen> {
                 children: [
                   Text(
                     caption,
-                    style: TextStyle(fontSize: 12, color: Colors.grey.shade600),
+                    style: TextStyle(
+                      fontSize: 12,
+                      color: Colors.grey.shade600,
+                    ),
                   ),
                   const SizedBox(height: 4),
                   Text(
@@ -431,14 +437,13 @@ class _HomeScreenState extends State<HomeScreen> {
         items: [
           DropdownMenuItem<String>(
             value: 'wh',
-            child: Text(
-              'Almacén: $warehouseName',
-              overflow: TextOverflow.ellipsis,
-            ),
+            child: Text('Almacén: $warehouseName',
+                overflow: TextOverflow.ellipsis),
           ),
           DropdownMenuItem<String>(
             value: 'st',
-            child: Text('Tienda: $storeName', overflow: TextOverflow.ellipsis),
+            child: Text('Tienda: $storeName',
+                overflow: TextOverflow.ellipsis),
           ),
         ],
         onChanged: _onMyLocationChanged,
@@ -447,15 +452,15 @@ class _HomeScreenState extends State<HomeScreen> {
 
     return hasWarehouse
         ? _locationCard(
-            Icons.warehouse_outlined,
-            'ALMACÉN ASIGNADO',
-            warehouseName,
-          )
+      Icons.warehouse_outlined,
+      'ALMACÉN ASIGNADO',
+      warehouseName,
+    )
         : _locationCard(
-            Icons.storefront_outlined,
-            'TIENDA ASIGNADA',
-            storeName,
-          );
+      Icons.storefront_outlined,
+      'TIENDA ASIGNADA',
+      storeName,
+    );
   }
 
   /// Resumen en modo tienda: botón de reposiciones pendientes.
@@ -485,8 +490,9 @@ class _HomeScreenState extends State<HomeScreen> {
   }
 
   Future<void> _openAndRefresh(Widget screen) async {
-    await Navigator.of(context)
-        .push<void>(MaterialPageRoute(builder: (_) => screen));
+    await Navigator.of(context).push<void>(
+      MaterialPageRoute(builder: (_) => screen),
+    );
     if (!mounted) return;
     _loadPendingOrders();
     _loadPendingRestocks();
@@ -497,32 +503,6 @@ class _HomeScreenState extends State<HomeScreen> {
   Future<void> _openFromDrawer(Widget screen) async {
     Navigator.of(context).pop(); // cierra el drawer
     await _openAndRefresh(screen);
-  }
-
-  Future<void> _openInventoryDashboard({bool fromDrawer = false}) async {
-    final profile = context.read<AuthProvider>().profile;
-
-    final canAccess =
-        profile?.role == AppRole.sysadmin ||
-        profile?.role == AppRole.jefePlanta;
-
-    if (fromDrawer) {
-      Navigator.of(context).pop();
-    }
-
-    if (!canAccess) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(
-          content: Text('No tienes permisos para acceder al dashboard.'),
-        ),
-      );
-
-      return;
-    }
-
-    await Navigator.of(context).push<void>(
-      MaterialPageRoute(builder: (_) => const InventoryDashboardScreen()),
-    );
   }
 
   /// Abre Productos directamente en modo inventario.
@@ -539,11 +519,12 @@ class _HomeScreenState extends State<HomeScreen> {
       final message = isSysadmin
           ? 'Selecciona un almacén para ver el inventario.'
           : (_isLoadingWarehouse
-                ? 'Cargando tu almacén, intenta de nuevo en un momento.'
-                : 'No tienes un almacén asignado.');
+          ? 'Cargando tu almacén, intenta de nuevo en un momento.'
+          : 'No tienes un almacén asignado.');
 
-      ScaffoldMessenger.of(context)
-          .showSnackBar(SnackBar(content: Text(message)));
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
       return;
     }
 
@@ -601,8 +582,8 @@ class _HomeScreenState extends State<HomeScreen> {
   int get _totalStockAlerts {
     return _categorySummary.fold<int>(
       0,
-      (total, category) =>
-          total + ((category['stock_alerts'] as num?)?.toInt() ?? 0),
+          (total, category) =>
+      total + ((category['stock_alerts'] as num?)?.toInt() ?? 0),
     );
   }
 
@@ -655,66 +636,6 @@ class _HomeScreenState extends State<HomeScreen> {
     ];
   }
 
-  Widget _buildDashboardShortcut() {
-    return Card(
-      color: AppTheme.navy,
-      elevation: 0,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(16)),
-      child: InkWell(
-        borderRadius: BorderRadius.circular(16),
-        onTap: () => _openInventoryDashboard(),
-        child: Padding(
-          padding: const EdgeInsets.all(18),
-          child: Row(
-            children: [
-              Container(
-                padding: const EdgeInsets.all(12),
-                decoration: BoxDecoration(
-                  color: Colors.white.withValues(alpha: 0.12),
-                  borderRadius: BorderRadius.circular(12),
-                ),
-                child: const Icon(
-                  Icons.analytics_outlined,
-                  color: Colors.white,
-                  size: 30,
-                ),
-              ),
-              const SizedBox(width: 14),
-              const Expanded(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Text(
-                      'Dashboard de inventario',
-                      style: TextStyle(
-                        color: Colors.white,
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Consulta ventas, rotación y '
-                      'valorización de productos.',
-                      style: TextStyle(color: Colors.white70, fontSize: 12),
-                    ),
-                    SizedBox(height: 6),
-                    Text(
-                      'Consolidado de tu organización',
-                      style: TextStyle(color: Colors.white70, fontSize: 11),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(width: 8),
-              const Icon(Icons.chevron_right, color: Colors.white),
-            ],
-          ),
-        ),
-      ),
-    );
-  }
-
   Widget _buildDrawer({
     required AuthProvider authProvider,
     required bool isSysadmin,
@@ -723,15 +644,6 @@ class _HomeScreenState extends State<HomeScreen> {
     required bool isVendedor,
   }) {
     final items = <Widget>[
-      // DASHBOARD DE INVENTARIO
-      if (authProvider.profile?.role == AppRole.sysadmin ||
-          authProvider.profile?.role == AppRole.jefePlanta)
-        _DrawerItem(
-          icon: Icons.dashboard_outlined,
-          title: 'Dashboard de inventario',
-          onTap: () => _openInventoryDashboard(fromDrawer: true),
-        ),
-
       // PRODUCTOS
       _DrawerItem(
         icon: Icons.inventory_outlined,
@@ -779,8 +691,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _DrawerItem(
           icon: Icons.storefront_outlined,
           title: 'Clientes',
-          onTap: () =>
-              _openFromDrawer(const PartnersScreen(type: PartnerType.customer)),
+          onTap: () => _openFromDrawer(
+            const PartnersScreen(type: PartnerType.customer),
+          ),
         ),
 
       // SALA DE VENTAS
@@ -791,7 +704,7 @@ class _HomeScreenState extends State<HomeScreen> {
           if (isSysadmin || isJefePlanta)
             _DrawerEntry(
               icon: Icons.fact_check_outlined,
-              title: 'Consulta de anaquel',
+              title: 'Consulta de percha',
               onTap: () => _openFromDrawer(const ShelfQueryScreen()),
             ),
           if (isSysadmin || isJefePlanta || isAlmacenero)
@@ -907,11 +820,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final isVendedor = profile?.has(AppRole.vendedor) ?? false;
     final canSeeOrders = isSysadmin || isJefePlanta || isAlmacenero;
 
-    final pendingValue = _isLoadingPending
-        ? '…'
-        : _pendingOrdersError
+    final pendingValue = _pendingOrdersError
         ? '–'
         : (_pendingOrders == null ? '…' : '$_pendingOrders');
+
     if (profile != null && !_initialLoadScheduled) {
       _initialLoadScheduled = true;
       WidgetsBinding.instance.addPostFrameCallback((_) {
@@ -944,12 +856,9 @@ class _HomeScreenState extends State<HomeScreen> {
       }
     }
     final warehousesForOrganization = _adminWarehouseOptions
-        .where(
-          (option) =>
-              option['organization_id']?.toString() ==
-                  _selectedOrganizationId &&
-              option['warehouse_id'] != null,
-        )
+        .where((option) =>
+    option['organization_id']?.toString() == _selectedOrganizationId &&
+        option['warehouse_id'] != null)
         .toList();
     final storesForOrganization = _stores
         .where((store) => store.organizationId == _selectedOrganizationId)
@@ -961,7 +870,9 @@ class _HomeScreenState extends State<HomeScreen> {
         // Al existir un drawer, Flutter agrega automáticamente el botón ☰.
         title: const Text(
           'StockFlow',
-          style: TextStyle(fontWeight: FontWeight.bold),
+          style: TextStyle(
+            fontWeight: FontWeight.bold,
+          ),
         ),
         backgroundColor: AppTheme.navy,
         foregroundColor: Colors.white,
@@ -994,7 +905,10 @@ class _HomeScreenState extends State<HomeScreen> {
 
               Text(
                 profile?.role.label ?? 'Usuario',
-                style: TextStyle(fontSize: 15, color: Colors.grey.shade600),
+                style: TextStyle(
+                  fontSize: 15,
+                  color: Colors.grey.shade600,
+                ),
               ),
 
               const SizedBox(height: 24),
@@ -1017,10 +931,8 @@ class _HomeScreenState extends State<HomeScreen> {
                 if (_isLoadingAdminOptions)
                   const Center(child: CircularProgressIndicator())
                 else if (_adminOptionsError != null) ...[
-                  const Text(
-                    'No se pudieron cargar las organizaciones.',
-                    style: TextStyle(color: Colors.red),
-                  ),
+                  const Text('No se pudieron cargar las organizaciones.',
+                      style: TextStyle(color: Colors.red)),
                   Text(_adminOptionsError!),
                   TextButton(
                     onPressed: _loadAdminWarehouseOptions,
@@ -1029,101 +941,85 @@ class _HomeScreenState extends State<HomeScreen> {
                 ] else if (organizations.isEmpty)
                   const Text('No hay organizaciones activas disponibles.')
                 else ...[
-                  DropdownButtonFormField<String>(
-                    key: ValueKey('org-$_selectedOrganizationId'),
-                    initialValue: _selectedOrganizationId,
-                    isExpanded: true,
-                    decoration: const InputDecoration(
-                      labelText: 'Organización',
-                      prefixIcon: Icon(Icons.business_outlined),
-                      border: OutlineInputBorder(),
-                    ),
-                    items: organizations.entries
-                        .map(
-                          (entry) => DropdownMenuItem<String>(
-                            value: entry.key,
-                            child: Text(
-                              entry.value,
-                              overflow: TextOverflow.ellipsis,
-                            ),
-                          ),
-                        )
-                        .toList(),
-                    onChanged: (value) {
-                      if (value == null || value == _selectedOrganizationId) {
-                        return;
-                      }
-                      setState(() {
-                        _selectedOrganizationId = value;
-                        _selectedWarehouseId = null;
-                        _storeMode = false;
-                        _selectedStoreId = null;
-                      });
-                      _loadInventorySummary();
-                      _loadPendingOrders();
-                    },
-                  ),
-                  const SizedBox(height: 12),
-                  DropdownButtonFormField<String>(
-                    key: ValueKey(
-                      'location-$_selectedOrganizationId-'
-                      '${_storeMode ? 'st:$_selectedStoreId' : 'wh:$_selectedWarehouseId'}',
-                    ),
-                    initialValue: _storeMode
-                        ? 'st:$_selectedStoreId'
-                        : (_selectedWarehouseId == null
-                              ? 'all'
-                              : 'wh:$_selectedWarehouseId'),
-                    isExpanded: true,
-                    decoration: InputDecoration(
-                      labelText: 'Almacén o tienda',
-                      prefixIcon: Icon(
-                        _storeMode
-                            ? Icons.storefront_outlined
-                            : Icons.warehouse_outlined,
+                    DropdownButtonFormField<String>(
+                      key: ValueKey('org-$_selectedOrganizationId'),
+                      initialValue: _selectedOrganizationId,
+                      isExpanded: true,
+                      decoration: const InputDecoration(
+                        labelText: 'Organización',
+                        prefixIcon: Icon(Icons.business_outlined),
+                        border: OutlineInputBorder(),
                       ),
-                      border: const OutlineInputBorder(),
+                      items: organizations.entries
+                          .map((entry) => DropdownMenuItem<String>(
+                        value: entry.key,
+                        child: Text(entry.value,
+                            overflow: TextOverflow.ellipsis),
+                      ))
+                          .toList(),
+                      onChanged: (value) {
+                        if (value == null ||
+                            value == _selectedOrganizationId) {
+                          return;
+                        }
+                        setState(() {
+                          _selectedOrganizationId = value;
+                          _selectedWarehouseId = null;
+                          _storeMode = false;
+                          _selectedStoreId = null;
+                        });
+                        _loadInventorySummary();
+                        _loadPendingOrders();
+                      },
                     ),
-                    items: [
-                      const DropdownMenuItem<String>(
-                        value: 'all',
-                        child: Text('Todos los almacenes'),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      key: ValueKey(
+                          'location-$_selectedOrganizationId-'
+                              '${_storeMode ? 'st:$_selectedStoreId' : 'wh:$_selectedWarehouseId'}'),
+                      initialValue: _storeMode
+                          ? 'st:$_selectedStoreId'
+                          : (_selectedWarehouseId == null
+                          ? 'all'
+                          : 'wh:$_selectedWarehouseId'),
+                      isExpanded: true,
+                      decoration: InputDecoration(
+                        labelText: 'Almacén o tienda',
+                        prefixIcon: Icon(
+                          _storeMode
+                              ? Icons.storefront_outlined
+                              : Icons.warehouse_outlined,
+                        ),
+                        border: const OutlineInputBorder(),
                       ),
-                      ...warehousesForOrganization.map(
-                        (option) => DropdownMenuItem<String>(
+                      items: [
+                        const DropdownMenuItem<String>(
+                          value: 'all',
+                          child: Text('Todos los almacenes'),
+                        ),
+                        ...warehousesForOrganization
+                            .map((option) => DropdownMenuItem<String>(
                           value: 'wh:${option['warehouse_id']}',
                           child: Text(
-                            'Almacén: ${option['warehouse_name'] ?? 'Almacén'}',
-                            overflow: TextOverflow.ellipsis,
-                          ),
-                        ),
-                      ),
-                      ...storesForOrganization.map(
-                        (store) => DropdownMenuItem<String>(
+                              'Almacén: ${option['warehouse_name'] ?? 'Almacén'}',
+                              overflow: TextOverflow.ellipsis),
+                        )),
+                        ...storesForOrganization
+                            .map((store) => DropdownMenuItem<String>(
                           value: 'st:${store.id}',
-                          child: Text(
-                            'Tienda: ${store.name}',
-                            overflow: TextOverflow.ellipsis,
+                          child: Text('Tienda: ${store.name}',
+                              overflow: TextOverflow.ellipsis),
+                        )),
+                        if (storesForOrganization.isEmpty)
+                          const DropdownMenuItem<String>(
+                            enabled: false,
+                            value: 'none',
+                            child: Text('Sin tiendas en esta organización'),
                           ),
-                        ),
-                      ),
-                      if (storesForOrganization.isEmpty)
-                        const DropdownMenuItem<String>(
-                          enabled: false,
-                          value: 'none',
-                          child: Text('Sin tiendas en esta organización'),
-                        ),
-                    ],
-                    onChanged: _onAdminLocationChanged,
-                  ),
-                ],
-                const SizedBox(height: 24),
-              ],
-
-              // DASHBOARD DE INVENTARIO
-              if (profile?.role == AppRole.sysadmin ||
-                  profile?.role == AppRole.jefePlanta) ...[
-                _buildDashboardShortcut(),
+                      ],
+                      onChanged: _onAdminLocationChanged,
+                    ),
+                  ],
                 const SizedBox(height: 24),
               ],
 
@@ -1146,14 +1042,14 @@ class _HomeScreenState extends State<HomeScreen> {
                     onPressed: (_isLoadingSummary && !_storeMode)
                         ? null
                         : () {
-                            if (_storeMode) {
-                              _loadPendingRestocks();
-                            } else {
-                              _loadInventorySummary();
-                              _loadPendingOrders();
-                              _loadStores();
-                            }
-                          },
+                      if (_storeMode) {
+                        _loadPendingRestocks();
+                      } else {
+                        _loadInventorySummary();
+                        _loadPendingOrders();
+                        _loadStores();
+                      }
+                    },
                   ),
                 ],
               ),
@@ -1170,50 +1066,50 @@ class _HomeScreenState extends State<HomeScreen> {
                   ),
                 )
               else if (_summaryError != null)
-                Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'No se pudo cargar el resumen de inventario.',
-                      style: TextStyle(color: Colors.red),
-                    ),
-                    const SizedBox(height: 8),
-                    Text(
-                      _summaryError!,
-                      style: TextStyle(color: Colors.grey.shade700),
-                    ),
-                    TextButton(
-                      onPressed: _loadInventorySummary,
-                      child: const Text('Reintentar'),
-                    ),
-                  ],
-                )
-              else ...[
-                Row(
-                  children: [
-                    if (canSeeOrders) ...[
-                      Expanded(
-                        child: _SummaryCard(
-                          icon: Icons.receipt_long_outlined,
-                          title: 'Órdenes pendientes',
-                          value: pendingValue,
-                          onTap: () =>
-                              _openAndRefresh(const PurchaseOrdersScreen()),
-                        ),
+                  Column(
+                    crossAxisAlignment: CrossAxisAlignment.start,
+                    children: [
+                      const Text(
+                        'No se pudo cargar el resumen de inventario.',
+                        style: TextStyle(color: Colors.red),
                       ),
-                      const SizedBox(width: 12),
+                      const SizedBox(height: 8),
+                      Text(
+                        _summaryError!,
+                        style: TextStyle(color: Colors.grey.shade700),
+                      ),
+                      TextButton(
+                        onPressed: _loadInventorySummary,
+                        child: const Text('Reintentar'),
+                      ),
                     ],
-                    Expanded(
-                      child: _SummaryCard(
-                        icon: Icons.warning_amber_rounded,
-                        title: 'Alertas',
-                        value: '$_totalStockAlerts',
-                        onTap: _openInventory,
-                      ),
+                  )
+                else ...[
+                    Row(
+                      children: [
+                        if (canSeeOrders) ...[
+                          Expanded(
+                            child: _SummaryCard(
+                              icon: Icons.receipt_long_outlined,
+                              title: 'Órdenes pendientes',
+                              value: pendingValue,
+                              onTap: () =>
+                                  _openAndRefresh(const PurchaseOrdersScreen()),
+                            ),
+                          ),
+                          const SizedBox(width: 12),
+                        ],
+                        Expanded(
+                          child: _SummaryCard(
+                            icon: Icons.warning_amber_rounded,
+                            title: 'Alertas',
+                            value: '$_totalStockAlerts',
+                            onTap: _openInventory,
+                          ),
+                        ),
+                      ],
                     ),
                   ],
-                ),
-              ],
             ],
           ),
         ),
@@ -1262,9 +1158,16 @@ class _SummaryCard extends StatelessWidget {
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
-                    Icon(icon, size: 30, color: AppTheme.navy),
+                    Icon(
+                      icon,
+                      size: 30,
+                      color: AppTheme.navy,
+                    ),
                     if (onTap != null)
-                      Icon(Icons.chevron_right, color: Colors.grey.shade500),
+                      Icon(
+                        Icons.chevron_right,
+                        color: Colors.grey.shade500,
+                      ),
                   ],
                 ),
                 const SizedBox(height: 12),
@@ -1279,7 +1182,10 @@ class _SummaryCard extends StatelessWidget {
                 const SizedBox(height: 4),
                 Text(
                   title,
-                  style: TextStyle(fontSize: 14, color: Colors.grey.shade600),
+                  style: TextStyle(
+                    fontSize: 14,
+                    color: Colors.grey.shade600,
+                  ),
                 ),
               ],
             ),

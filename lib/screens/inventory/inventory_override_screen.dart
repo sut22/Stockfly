@@ -155,6 +155,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:provider/provider.dart';
+import 'package:stockfly/screens/count_dispute/count_dispute_screen.dart';
 import 'package:stockfly/services/inventory_service.dart';
 import '../../core/theme/app_theme.dart';
 import '../../models/inventory_item.dart';
@@ -240,7 +241,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
     super.dispose();
   }
 
-  Future<void> _saveOverride() async {
+  Future<void> _uploadManualCount() async {
     if (!_hasDescription) return;
     if (!_formKey.currentState!.validate()) return;
 
@@ -249,12 +250,12 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
       final newAmount = _currentAmount();
       final description = _descriptionController.text.trim();
 
-      await context.read<InventoryService>().overrideInventoryCountWarehouse(
+      await context.read<InventoryService>().saveManualCount(
         organizationId: widget.organizationId,
         warehouseId: widget.warehouseId,
         productId: widget.productId,
         newAmount: newAmount,
-        description: description,
+        reason: description,
       );
 
       debugPrint(
@@ -262,7 +263,14 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
       );
 
       if (!mounted) return;
-      Navigator.pop(context, true);
+      Navigator.of(context).pushReplacement(
+        MaterialPageRoute(
+          builder: (_) => CountDisputeScreen(
+            organizationId: widget.organizationId,
+            warehouseId: widget.warehouseId,
+          ),
+        ),
+      );
     } catch (e) {
       if (!mounted) return;
       ScaffoldMessenger.of(context).showSnackBar(
@@ -281,7 +289,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
     return Scaffold(
       backgroundColor: Colors.white,
       appBar: AppBar(
-        title: const Text('Ajuste de inventario',style: TextStyle(fontWeight: FontWeight.bold),),
+        title: const Text('Registrar conteo manual',style: TextStyle(fontWeight: FontWeight.bold),),
         //backgroundColor: const Color(0xFFC4B5FD),
         foregroundColor: Colors.white,
         elevation: 0,
@@ -311,7 +319,8 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
                   color: Colors.grey.shade600,
                 ),
               ),
-              const SizedBox(height: 12),
+              const SizedBox(height: 7),
+              /*
               Container(
                 height: 5,
                 width: double.infinity,
@@ -321,6 +330,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
                 ),
               ),
               const SizedBox(height: 10),
+              */
               RichText(
                 textAlign: TextAlign.center,
                 text: TextSpan(
@@ -342,12 +352,12 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
               ),
               const SizedBox(height: 7),
               const Text(
-                'Nueva cantidad en almacén:',
+                'Cantidad contada:',
                 textAlign: TextAlign.center,
                 style: TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
-                  color: _purpleAccent,
+                  color: AppTheme.navy,
                 ),
               ),
               const SizedBox(height: 12),
@@ -441,7 +451,17 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
                   ),
                 ],
               ),
-              const SizedBox(height: 22),
+              const SizedBox(height: 7),
+              const Text(
+                'Esta acción creará una disputa por conteo manual. Al menos dos usuarios deberán registrar conteos manuales para dicha disputa con resultados iguales para que un superior pueda aprobar el cambio y este se vea reflejado en el stock del almacén',
+                textAlign: TextAlign.center,
+                style: TextStyle(
+                  fontSize: 13,
+                  fontWeight: FontWeight.w400,
+                  color: Colors.black,
+                ),
+              ),
+              const SizedBox(height: 15),
               TextFormField(
                 controller: _descriptionController,
                 enabled: !_saving,
@@ -495,7 +515,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
                 width: double.infinity,
                 height: 52,
                 child: ElevatedButton(
-                  onPressed: canSubmit ? _saveOverride : null,
+                  onPressed: canSubmit ? _uploadManualCount : null,
                   style: ElevatedButton.styleFrom(
                     backgroundColor: _purpleAccent,
                     disabledBackgroundColor: Colors.grey.shade300,
@@ -517,7 +537,7 @@ class _InventoryOverrideScreenState extends State<InventoryOverrideScreen> {
                     child: CircularProgressIndicator(strokeWidth: 2.2),
                   )
                       : const Text(
-                    'Guardar ajuste',
+                    'Registar conteo manual',
                     style: TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.w500,

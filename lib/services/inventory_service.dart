@@ -51,12 +51,13 @@ class InventoryService {
     }
   }
 
-  Future<void> overrideInventoryCountWarehouse({
+  Future<void> saveOverride({
     required String organizationId,
     required String warehouseId,
     required String productId,
     required double newAmount,
     String? description,
+    required int disputeId, required String reason,
   }) async {
     try {
       await _client.rpc(
@@ -72,5 +73,64 @@ class InventoryService {
     } catch (e) {
       throw Exception('Error updating inventory count: $e');
     }
+
+    await approveDispute ( disputeId ) ;
   }
+
+  Future<void> approveDispute(int disputeId) async {
+    try {
+      await _client.rpc(
+        'approve_dispute',
+        params: {'dispute_id': disputeId},
+      );
+    } catch (e) {
+      throw Exception('Error approving dispute: $e');
+    }
+  }
+
+
+
+  Future<void> saveManualCount({
+    required String organizationId,
+    required String warehouseId,
+    required String productId,
+    required double newAmount,
+    required String reason,
+  }) async {
+    try {
+      await _client.rpc(
+        'create_manual_count_entry',
+        params: {
+          'p_organization_id': organizationId,
+          'p_warehouse_id': warehouseId,
+          'p_product_id': productId,
+          'p_counted_amount': newAmount,
+          'p_reason': reason,
+        },
+      );
+    } catch (e) {
+      throw Exception('Error updating inventory count: $e');
+    }
+  }
+
+
+
+  Future<int> getCountDisputesResume({
+    required String organizationId,
+    required String warehouseId,
+  }) async {
+    try {
+      int output = await _client.rpc(
+        'get_count_dispute_resume',
+        params: {
+          'p_organization_id': organizationId,
+          'p_warehouse_id': warehouseId,
+        },
+      );
+      return output ;
+    } catch (e) {
+      throw Exception('Error updating inventory count: $e');
+    }
+  }
+
 }
