@@ -574,11 +574,73 @@ class _ProductsScreenState extends State<ProductsScreen> {
               item.productId.toLowerCase().contains(q); // Fallback to ID check if needed
         }).toList();
 
+        // Filtrar localmente por búsqueda si hay texto
+        final query = _query.trim().toLowerCase();
+        final filteredItemsByAlert = items.where((item) {
+          if (query.isEmpty) return true;
+
+          // Find the matching product in the provider to get its name and SKU
+          final matchingProduct = provider.products
+              .where((p) => p.id == item.productId)
+              .firstOrNull;
+
+          final productName = matchingProduct?.name.toLowerCase() ?? '';
+          final productSku = matchingProduct?.sku.toLowerCase() ?? '';
+          final barcode = (matchingProduct?.barcode ?? '').toLowerCase();
+
+          // Match against name, SKU, or barcode
+          return productName.contains(q) ||
+              productSku.contains(q) ||
+              barcode.contains(q) ||
+              item.productId.toLowerCase().contains(q);
+        }).toList();
+
+
+
+        // 1. Filter locally by search text once
+        final alertQuery = _query.trim().toLowerCase();
+        final filteredItemsByQuery = items.where((item) {
+          if (alertQuery.isEmpty) return true;
+
+          final matchingProduct = provider.products
+              .where((p) => p.id == item.productId)
+              .firstOrNull;
+
+          final productName = matchingProduct?.name.toLowerCase() ?? '';
+          final productSku = matchingProduct?.sku.toLowerCase() ?? '';
+          final barcode = (matchingProduct?.barcode ?? '').toLowerCase();
+
+          return productName.contains(q) ||
+              productSku.contains(q) ||
+              barcode.contains(q) ||
+              item.productId.toLowerCase().contains(q);
+        }).toList();
+
+        // 2. Sort low-stock items first
+        bool isLowStock(InventoryItem item) =>
+            item.amount < (item.alertThreshold ?? 10.0);
+
+        filteredItemsByQuery.sort((a, b) {
+          final aLow = isLowStock(a);
+          final bLow = isLowStock(b);
+
+          if (aLow == bLow) {
+            final aRatio =
+                a.amount / ((a.idealAmount ?? 1.0) <= 0 ? 1.0 : a.idealAmount!);
+            final bRatio =
+                b.amount / ((b.idealAmount ?? 1.0) <= 0 ? 1.0 : b.idealAmount!);
+            return aRatio.compareTo(bRatio);
+          }
+          return aLow ? -1 : 1;
+        });
+
+
+
         return ListView.builder(
           padding: const EdgeInsets.fromLTRB(16, 8, 16, 90),
-          itemCount: filteredItems.length,
+          itemCount: filteredItemsByQuery.length,
           itemBuilder: (context, index) {
-            final item = filteredItems[index];
+            final item = filteredItemsByQuery[index];
 
             // Buscar nombre del producto desde el provider si está cargado
             final matchingProduct = provider.products.where((p) => p.id == item.productId).firstOrNull;
