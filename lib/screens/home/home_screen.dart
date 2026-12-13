@@ -1,5 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
+import 'package:stockfly/screens/count_dispute/count_dispute_screen.dart';
+import 'package:stockfly/services/inventory_service.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 
 import '../../core/theme/app_theme.dart';
@@ -40,6 +42,7 @@ class _HomeScreenState extends State<HomeScreen> {
   late final PurchaseOrdersService _ordersService;
   late final StoreService _storeService;
   late final ShelfStockoutService _stockoutService;
+  late InventoryService _inventoryService;
 
   List<Map<String, dynamic>> _adminWarehouseOptions = [];
   String? _selectedOrganizationId;
@@ -76,6 +79,8 @@ class _HomeScreenState extends State<HomeScreen> {
   @override
   void initState() {
     super.initState();
+
+    _inventoryService = context.read<InventoryService>();
 
     _summaryService = InventorySummaryService(
       Supabase.instance.client,
@@ -121,6 +126,8 @@ class _HomeScreenState extends State<HomeScreen> {
         _warehouseError = error.toString();
       });
     }
+
+
   }
 
   Future<void> _loadPendingOrders() async {
@@ -246,6 +253,8 @@ class _HomeScreenState extends State<HomeScreen> {
     }
   }
 
+
+
   Future<void> _loadStores() async {
     try {
       final stores = await _storeService.listStores();
@@ -324,6 +333,7 @@ class _HomeScreenState extends State<HomeScreen> {
         _pendingRestocks = null;
       });
       _loadPendingRestocks();
+      _loadCountDisputes();
       return;
     }
 
@@ -334,6 +344,7 @@ class _HomeScreenState extends State<HomeScreen> {
     });
     _loadInventorySummary();
     _loadPendingOrders();
+    _loadCountDisputes();
   }
 
   /// Selector del usuario con almacén y tienda: 'wh' | 'st'.
@@ -496,6 +507,7 @@ class _HomeScreenState extends State<HomeScreen> {
     if (!mounted) return;
     _loadPendingOrders();
     _loadPendingRestocks();
+    _loadCountDisputes();
     await _loadInventorySummary();
   }
 
@@ -820,6 +832,10 @@ class _HomeScreenState extends State<HomeScreen> {
     final isVendedor = profile?.has(AppRole.vendedor) ?? false;
     final canSeeOrders = isSysadmin || isJefePlanta || isAlmacenero;
 
+    final disputesValue = _countDisputesError
+        ? '–'
+        : (_countDisputes == null ? '…' : '$_countDisputes');
+
     final pendingValue = _pendingOrdersError
         ? '–'
         : (_pendingOrders == null ? '…' : '$_pendingOrders');
@@ -831,7 +847,9 @@ class _HomeScreenState extends State<HomeScreen> {
         _myStoreId = profile.storeId;
 
         if (isSysadmin) {
-          _loadAdminWarehouseOptions();
+          _loadAdminWarehouseOptions().then((_) {
+            if (mounted) _loadCountDisputes();
+          });
           _loadStores();
         } else {
           _loadInventorySummary();
@@ -843,6 +861,7 @@ class _HomeScreenState extends State<HomeScreen> {
             if (!mounted) return;
             _applyDefaultLocation();
             _loadPendingOrders();
+            _loadCountDisputes();
           });
         }
       });
@@ -970,6 +989,7 @@ class _HomeScreenState extends State<HomeScreen> {
                         });
                         _loadInventorySummary();
                         _loadPendingOrders();
+                        _loadCountDisputes();
                       },
                     ),
                     const SizedBox(height: 12),
@@ -1044,10 +1064,12 @@ class _HomeScreenState extends State<HomeScreen> {
                         : () {
                       if (_storeMode) {
                         _loadPendingRestocks();
+                        _loadCountDisputes();
                       } else {
                         _loadInventorySummary();
                         _loadPendingOrders();
                         _loadStores();
+                        _loadCountDisputes();
                       }
                     },
                   ),
@@ -1085,30 +1107,47 @@ class _HomeScreenState extends State<HomeScreen> {
                     ],
                   )
                 else ...[
-                    Row(
-                      children: [
-                        if (canSeeOrders) ...[
-                          Expanded(
-                            child: _SummaryCard(
-                              icon: Icons.receipt_long_outlined,
-                              title: 'Órdenes pendientes',
-                              value: pendingValue,
-                              onTap: () =>
-                                  _openAndRefresh(const PurchaseOrdersScreen()),
+                    LayoutBuilder(
+                      builder: (context, constraints) {
+                        const spacing = 12.0;
+                        final cardWidth = (constraints.maxWidth - spacing) / 2;
+
+                        return Wrap(
+                          spacing: spacing,
+                          runSpacing: spacing,
+                          children: [
+                            if (canSeeOrders)
+                              SizedBox(
+                                width: cardWidth,
+                                child: _SummaryCard(
+                                  icon: Icons.receipt_long_outlined,
+                                  title: 'Órdenes pendientes',
+                                  value: pendingValue,
+                                  onTap: () => _openAndRefresh(const PurchaseOrdersScreen()),
+                                ),
+                              ),
+                            SizedBox(
+                              width: cardWidth,
+                              child: _SummaryCard(
+                                icon: Icons.warning_amber_rounded,
+                                title: 'Alertas',
+                                value: '$_totalStockAlerts',
+                                onTap: _openInventory,
+                              ),
                             ),
-                          ),
-                          const SizedBox(width: 12),
-                        ],
-                        Expanded(
-                          child: _SummaryCard(
-                            icon: Icons.warning_amber_rounded,
-                            title: 'Alertas',
-                            value: '$_totalStockAlerts',
-                            onTap: _openInventory,
-                          ),
-                        ),
-                      ],
-                    ),
+                            SizedBox(
+                              width: cardWidth,
+                              child: _SummaryCard(
+                                icon: Icons.assignment_rounded, // or Icons.report_problem_outlined
+                                title: 'Conteos manuales por revisar',
+                                value: disputesValue,
+                                onTap: _openCountDisputes,
+                              ),
+                            ),
+                          ],
+                        );
+                      },
+                    )
                   ],
             ],
           ),
@@ -1116,7 +1155,87 @@ class _HomeScreenState extends State<HomeScreen> {
       ),
     );
   }
+
+  Future<void> _openCountDisputes() async {
+    final profile = context.read<AuthProvider>().profile;
+    final isSysadmin = profile?.role == AppRole.sysadmin;
+    final canApproveManualCount =
+        (profile?.has(AppRole.sysadmin) ?? false) ||
+            (profile?.has(AppRole.jefePlanta) ?? false);
+
+    final organizationId = isSysadmin
+        ? _selectedOrganizationId
+        : (_myOrganizationId ?? profile?.organizationId);
+    final warehouseId = isSysadmin ? _selectedWarehouseId : _myWarehouseId;
+
+    if (organizationId == null || warehouseId == null) {
+      final message = isSysadmin
+          ? 'Selecciona un almacén para ver los conteos en disputa.'
+          : (_isLoadingWarehouse
+          ? 'Cargando tu almacén, intenta de nuevo en un momento.'
+          : 'No tienes un almacén asignado.');
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(message)),
+      );
+      return;
+    }
+
+    await _openAndRefresh(
+      CountDisputeScreen(
+        organizationId: organizationId,
+        warehouseId: warehouseId,
+        canApproveManualCount: canApproveManualCount,
+      ),
+    );
+  }
+
+  int? _countDisputes;
+  bool _countDisputesError = false;
+  int _disputesRequestId = 0;
+
+  Future<void> _loadCountDisputes() async {
+    if (!mounted) return;
+
+    final profile = context.read<AuthProvider>().profile;
+    final isSysadmin = profile?.role == AppRole.sysadmin;
+
+    final organizationId = isSysadmin
+        ? _selectedOrganizationId
+        : (_myOrganizationId ?? profile?.organizationId);
+    final warehouseId = isSysadmin
+        ? _selectedWarehouseId
+        : _myWarehouseId;
+
+    if (organizationId == null || warehouseId == null) {
+      setState(() {
+        _countDisputes = null;
+        _countDisputesError = false;
+      });
+      return;
+    }
+
+    final requestId = ++_disputesRequestId;
+    setState(() => _countDisputesError = false);
+
+    try {
+      final count = await _inventoryService.getCountDisputesResume(
+        organizationId: organizationId,
+        warehouseId: warehouseId,
+      );
+      if (!mounted || requestId != _disputesRequestId) return;
+      setState(() => _countDisputes = count);
+    } catch (_) {
+      if (!mounted || requestId != _disputesRequestId) return;
+      setState(() => _countDisputesError = true);
+    }
+  }
 }
+
+
+
+
+
 
 class _SummaryCard extends StatelessWidget {
   final IconData icon;
